@@ -1,0 +1,1817 @@
+
+<x-app-layout title="Payroll Run Details">
+    @php
+        $status = $payrollRun->status ?? 'draft';
+
+        $statusLabels = [
+            'draft' => 'Draft',
+            'processing' => 'Processing',
+            'processed' => 'Processed',
+            'reviewed' => 'Reviewed',
+            'approved' => 'Approved',
+            'posted' => 'Posted',
+            'cancelled' => 'Cancelled',
+        ];
+
+        $statusClass = 'status-' . $status;
+
+        $currentStep = match ($status) {
+            'draft' => 1,
+            'processing' => 2,
+            'processed' => 3,
+            'reviewed' => 4,
+            'approved', 'posted' => 5,
+            default => 1,
+        };
+
+        $money = fn ($value) => 'KSh ' . number_format((float) $value, 2);
+
+        $formatDate = fn ($date) => $date
+            ? \Illuminate\Support\Carbon::parse($date)->format('d M Y')
+            : '—';
+
+        $formatDateTime = fn ($date) => $date
+            ? \Illuminate\Support\Carbon::parse($date)->format('d M Y, H:i')
+            : '—';
+
+        /*
+         * Load payroll items for this specific run if the controller
+         * has not supplied them or has supplied an empty collection.
+         */
+        $itemsCollection = collect($items ?? []);
+
+        if ($itemsCollection->isEmpty()) {
+            $itemsCollection = \App\Models\PayrollRunItem::query()
+                ->where('payroll_run_id', $payrollRun->id)
+                ->get();
+        }
+
+        $itemGross = (float) $itemsCollection->sum('gross_pay');
+        $itemDeductions = (float) $itemsCollection->sum('total_deductions');
+        $itemNet = (float) $itemsCollection->sum('net_pay');
+
+        $employeeCount = (int) ($payrollRun->employee_count ?? 0);
+        if ($employeeCount <= 0) {
+            $employeeCount = $itemsCollection->count();
+        }
+
+        $grossPay = (float) ($payrollRun->gross_pay ?? 0);
+        if ($grossPay <= 0) {
+            $grossPay = $itemGross;
+        }
+
+        $totalDeductions = (float) ($payrollRun->total_deductions ?? 0);
+        if ($totalDeductions <= 0) {
+            $totalDeductions = $itemDeductions;
+        }
+
+        $netPay = (float) ($payrollRun->net_pay ?? 0);
+        if ($netPay <= 0) {
+            $netPay = $itemNet;
+        }
+
+        $employerContributions = (float) ($payrollRun->employer_contributions ?? 0);
+
+        if ($employerContributions <= 0) {
+            $employerContributions = (float) $itemsCollection->sum(
+                'total_employer_contributions'
+            );
+        }
+
+        if ($employerContributions <= 0) {
+            $employerContributions = (float) $itemsCollection->sum(
+                'employer_contributions'
+            );
+        }
+
+        $totalPayrollCost = (float) ($payrollRun->total_payroll_cost ?? 0);
+
+        if ($totalPayrollCost <= 0) {
+            $totalPayrollCost = $grossPay + $employerContributions;
+        }
+
+        $payableItems = $itemStats['payable']
+            ?? $itemsCollection->where('is_payable', true)->count();
+
+        $excludedItems = $itemStats['excluded']
+            ?? $itemsCollection->where('status', 'excluded')->count();
+
+        $calculatedItems = $itemStats['calculated']
+            ?? $itemsCollection->whereIn(
+                'status',
+                ['calculated', 'reviewed', 'approved', 'posted']
+            )->count();
+
+        $canProcess = method_exists($payrollRun, 'canProcess')
+            ? $payrollRun->canProcess()
+            : $status === 'draft';
+
+        $canRecalculate = method_exists($payrollRun, 'canRecalculate')
+            ? $payrollRun->canRecalculate()
+            : in_array($status, ['processed', 'reviewed'], true);
+
+        $canReview = method_exists($payrollRun, 'canReview')
+            ? $payrollRun->canReview()
+            : $status === 'processed';
+
+        $canApprove = method_exists($payrollRun, 'canApprove')
+            ? $payrollRun->canApprove()
+            : $status === 'reviewed';
+
+        $canPost = method_exists($payrollRun, 'canPost')
+            ? $payrollRun->canPost()
+            : $status === 'approved';
+
+        $canCancel = method_exists($payrollRun, 'canCancel')
+            ? $payrollRun->canCancel()
+            : !in_array($status, ['posted', 'cancelled'], true);
+
+        $canReopen = method_exists($payrollRun, 'canReopen')
+            ? $payrollRun->canReopen()
+            : in_array($status, ['processed', 'reviewed'], true);
+    @endphp
+
+    <style>
+        .payroll-page,
+        .payroll-page * {
+            box-sizing: border-box;
+        }
+
+        .payroll-page {
+            --kp-primary: #0d4154;
+            --kp-primary-dark: #092f3d;
+            --kp-primary-soft: #eaf3f6;
+            --kp-success: #16794c;
+            --kp-success-soft: #eaf7f0;
+            --kp-warning: #a86400;
+            --kp-warning-soft: #fff6e5;
+            --kp-danger: #b42318;
+            --kp-danger-soft: #fff0ee;
+            --kp-info: #155eef;
+            --kp-info-soft: #eef4ff;
+            --kp-purple-soft: #f4f0ff;
+            --kp-border: #d9e5e9;
+            --kp-text: #17313b;
+            --kp-muted: #6b7f87;
+            --kp-bg: #f6f9fa;
+            --kp-white: #fff;
+            --kp-shadow: 0 3px 12px rgba(13, 65, 84, .055);
+
+            width: 100%;
+            max-width: none;
+            padding: 14px 16px 30px;
+            color: var(--kp-text);
+            font-size: 16px;
+            line-height: 1.5;
+        }
+
+        .payroll-page button,
+        .payroll-page input,
+        .payroll-page textarea,
+        .payroll-page select {
+            font: inherit;
+        }
+
+        /* Plain page header: no colored background, border or shadow. */
+        .payroll-page .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin: 0 0 18px;
+            padding: 0;
+            color: var(--kp-text);
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+
+        .breadcrumb {
+            margin-bottom: 5px;
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
+        .breadcrumb a {
+            color: var(--kp-primary);
+            text-decoration: none;
+        }
+
+        .breadcrumb a:hover {
+            text-decoration: underline;
+        }
+
+        .page-title {
+            margin: 0;
+            color: var(--kp-text);
+            font-size: 24px;
+            font-weight: 750;
+            line-height: 1.25;
+        }
+
+        .page-subtitle {
+            margin: 5px 0 0;
+            color: var(--kp-muted);
+            font-size: 14px;
+        }
+
+        .alert {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 12px 15px;
+            border: 1px solid;
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        .alert-success {
+            color: var(--kp-success);
+            background: var(--kp-success-soft);
+            border-color: #b9e2ca;
+        }
+
+        .alert-danger {
+            color: var(--kp-danger);
+            background: var(--kp-danger-soft);
+            border-color: #f1c2bd;
+        }
+
+        .alert-icon {
+            flex: 0 0 auto;
+            font-weight: 800;
+        }
+
+        .alert-content ul {
+            margin: 5px 0 0;
+            padding-left: 20px;
+        }
+
+        .btn {
+            min-height: 38px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 8px 13px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 650;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background .15s ease, transform .15s ease;
+            white-space: nowrap;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .btn-primary {
+            color: #fff;
+            background: var(--kp-primary);
+            border-color: var(--kp-primary);
+        }
+
+        .btn-primary:hover {
+            background: var(--kp-primary-dark);
+        }
+
+        .btn-success {
+            color: #fff;
+            background: var(--kp-success);
+        }
+
+        .btn-warning {
+            color: #fff;
+            background: var(--kp-warning);
+        }
+
+        .btn-danger {
+            color: #fff;
+            background: var(--kp-danger);
+        }
+
+        .btn-info {
+            color: #fff;
+            background: var(--kp-info);
+        }
+
+        .btn-secondary {
+            color: var(--kp-text);
+            background: #fff;
+            border-color: var(--kp-border);
+        }
+
+        .btn-secondary:hover {
+            background: var(--kp-bg);
+        }
+
+        .btn-soft {
+            color: var(--kp-primary);
+            background: var(--kp-primary-soft);
+            border-color: #c8dce2;
+        }
+
+        .run-hero,
+        .card,
+        .stat-card {
+            background: var(--kp-white);
+            border: 1px solid var(--kp-border);
+            border-radius: 11px;
+            box-shadow: var(--kp-shadow);
+        }
+
+        .run-hero {
+            margin-bottom: 18px;
+            padding: 19px;
+        }
+
+        .run-hero-main {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 18px;
+        }
+
+        .run-identity {
+            min-width: 0;
+        }
+
+        .run-label {
+            margin-bottom: 4px;
+            color: var(--kp-muted);
+            font-size: 13px;
+            font-weight: 650;
+        }
+
+        .run-number {
+            margin: 0;
+            color: var(--kp-primary);
+            font-size: 24px;
+            font-weight: 750;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+
+        .run-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px 17px;
+            margin-top: 9px;
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
+        .run-meta-item {
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .run-meta-item strong {
+            color: var(--kp-text);
+        }
+
+        .hero-actions,
+        .btn-group {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .hero-actions form,
+        .payslip-actions form {
+            margin: 0;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 27px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            line-height: 1.2;
+            font-weight: 750;
+            white-space: nowrap;
+        }
+
+        .status-draft {
+            color: #475467;
+            background: #f2f4f7;
+        }
+
+        .status-processing {
+            color: #6941c6;
+            background: var(--kp-purple-soft);
+        }
+
+        .status-processed {
+            color: #155eef;
+            background: var(--kp-info-soft);
+        }
+
+        .status-reviewed {
+            color: #0e7490;
+            background: #ecfeff;
+        }
+
+        .status-approved {
+            color: #027a48;
+            background: #ecfdf3;
+        }
+
+        .status-posted {
+            color: #087443;
+            background: #dcfae6;
+        }
+
+        .status-cancelled,
+        .status-excluded {
+            color: var(--kp-danger);
+            background: var(--kp-danger-soft);
+        }
+
+        .payslip-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid var(--kp-border);
+        }
+
+        .payslip-actions-label {
+            flex: 1 1 260px;
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
+        .card {
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .workflow-card {
+            margin-bottom: 18px;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 15px 17px;
+            border-bottom: 1px solid var(--kp-border);
+            background: #fff;
+        }
+
+        .card-title {
+            margin: 0;
+            color: var(--kp-text);
+            font-size: 16px;
+            font-weight: 750;
+        }
+
+        .card-subtitle {
+            margin: 3px 0 0;
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
+        .card-body {
+            padding: 17px;
+        }
+
+        .workflow-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 13px;
+        }
+
+        .workflow-head strong {
+            font-size: 15px;
+        }
+
+        .workflow-head span {
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
+        .workflow-steps {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .workflow-step {
+            min-width: 0;
+            padding: 11px;
+            border: 1px solid var(--kp-border);
+            border-radius: 8px;
+            background: #fbfcfd;
+        }
+
+        .workflow-step.active {
+            background: var(--kp-primary-soft);
+            border-color: #b8d2da;
+        }
+
+        .workflow-step.completed {
+            background: var(--kp-success-soft);
+            border-color: #b9e2ca;
+        }
+
+        .workflow-step-number {
+            width: 26px;
+            height: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 6px;
+            border-radius: 50%;
+            background: #e7ecef;
+            color: var(--kp-muted);
+            font-size: 12px;
+            font-weight: 750;
+        }
+
+        .workflow-step.active .workflow-step-number {
+            color: #fff;
+            background: var(--kp-primary);
+        }
+
+        .workflow-step.completed .workflow-step-number {
+            color: #fff;
+            background: var(--kp-success);
+        }
+
+        .workflow-step-title {
+            display: block;
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .workflow-step-text {
+            display: block;
+            margin-top: 2px;
+            color: var(--kp-muted);
+            font-size: 11px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .stat-card {
+            min-width: 0;
+            padding: 14px;
+        }
+
+        .stat-label {
+            color: var(--kp-muted);
+            font-size: 13px;
+            font-weight: 650;
+        }
+
+        .stat-value {
+            margin-top: 5px;
+            color: var(--kp-text);
+            font-size: 19px;
+            line-height: 1.3;
+            font-weight: 750;
+            overflow-wrap: anywhere;
+        }
+
+        .stat-note {
+            margin-top: 3px;
+            color: var(--kp-muted);
+            font-size: 12px;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 310px;
+            gap: 17px;
+            align-items: start;
+        }
+
+        .content-stack,
+        .sidebar-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 17px;
+            min-width: 0;
+        }
+
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 15px 20px;
+        }
+
+        .detail-item {
+            min-width: 0;
+        }
+
+        .detail-label {
+            margin-bottom: 3px;
+            color: var(--kp-muted);
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        .detail-value {
+            color: var(--kp-text);
+            font-size: 14px;
+            font-weight: 650;
+            overflow-wrap: anywhere;
+        }
+
+        .financial-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 11px;
+        }
+
+        .financial-box {
+            min-width: 0;
+            padding: 13px;
+            border: 1px solid var(--kp-border);
+            border-radius: 8px;
+            background: #f9fbfc;
+        }
+
+        .financial-box.primary {
+            background: var(--kp-primary-soft);
+            border-color: #c8dce2;
+        }
+
+        .financial-box.success {
+            background: var(--kp-success-soft);
+            border-color: #b9e2ca;
+        }
+
+        .financial-box .label {
+            color: var(--kp-muted);
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        .financial-box .value {
+            margin-top: 4px;
+            font-size: 17px;
+            font-weight: 750;
+            overflow-wrap: anywhere;
+        }
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .payroll-table {
+            width: 100%;
+            min-width: 1120px;
+            border-collapse: collapse;
+        }
+
+        .payroll-table th {
+            padding: 11px;
+            background: #f6f9fa;
+            border-bottom: 1px solid var(--kp-border);
+            color: var(--kp-muted);
+            font-size: 11px;
+            font-weight: 750;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        .payroll-table td {
+            padding: 11px;
+            border-bottom: 1px solid #edf1f3;
+            color: var(--kp-text);
+            font-size: 13px;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+
+        .payroll-table tbody tr:hover {
+            background: #fbfcfd;
+        }
+
+        .payroll-table tbody tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .employee-cell {
+            min-width: 175px;
+        }
+
+        .employee-name {
+            font-weight: 750;
+            white-space: normal;
+        }
+
+        .employee-number {
+            margin-top: 2px;
+            color: var(--kp-muted);
+            font-size: 11px;
+        }
+
+        .amount {
+            text-align: right !important;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .net-pay {
+            color: var(--kp-success) !important;
+            font-weight: 750;
+        }
+
+        .empty-state {
+            padding: 35px 20px;
+            color: var(--kp-muted);
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .empty-state strong {
+            display: block;
+            margin-bottom: 5px;
+            color: var(--kp-text);
+            font-size: 16px;
+        }
+
+        .breakdown-list {
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        .breakdown-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 13px;
+        }
+
+        .breakdown-row .label {
+            color: var(--kp-muted);
+        }
+
+        .breakdown-row .value {
+            color: var(--kp-text);
+            font-weight: 700;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .breakdown-divider {
+            height: 1px;
+            background: var(--kp-border);
+        }
+
+        .breakdown-total .label,
+        .breakdown-total .value {
+            color: var(--kp-primary);
+            font-size: 14px;
+            font-weight: 750;
+        }
+
+        .status-notice {
+            padding: 13px;
+            border: 1px solid var(--kp-border);
+            border-radius: 8px;
+            background: #f9fbfc;
+        }
+
+        .status-notice-title {
+            margin-bottom: 4px;
+            font-size: 14px;
+            font-weight: 750;
+        }
+
+        .status-notice-text {
+            color: var(--kp-muted);
+            font-size: 13px;
+            line-height: 1.55;
+        }
+
+        .notice-success {
+            background: var(--kp-success-soft);
+            border-color: #b9e2ca;
+        }
+
+        .notice-warning {
+            background: var(--kp-warning-soft);
+            border-color: #efd6a4;
+        }
+
+        .notice-danger {
+            background: var(--kp-danger-soft);
+            border-color: #f1c2bd;
+        }
+
+        .notice-info {
+            background: var(--kp-info-soft);
+            border-color: #c6d6ff;
+        }
+
+        .audit-list {
+            display: flex;
+            flex-direction: column;
+            gap: 13px;
+        }
+
+        .audit-item {
+            position: relative;
+            padding-left: 17px;
+        }
+
+        .audit-item::before {
+            content: "";
+            position: absolute;
+            top: 6px;
+            left: 0;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--kp-primary);
+        }
+
+        .audit-item:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            top: 14px;
+            bottom: -14px;
+            left: 3px;
+            width: 1px;
+            background: var(--kp-border);
+        }
+
+        .audit-label {
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .audit-date {
+            color: var(--kp-muted);
+            font-size: 12px;
+        }
+
+        .audit-user {
+            color: var(--kp-muted);
+            font-size: 11px;
+        }
+
+        .notes-content,
+        .error-content {
+            font-size: 14px;
+            line-height: 1.65;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+        }
+
+        .error-card {
+            border-color: #efc3bf;
+        }
+
+        .error-card .card-header {
+            background: var(--kp-danger-soft);
+        }
+
+        .error-content {
+            color: var(--kp-danger);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            background: rgba(9, 47, 61, .58);
+        }
+
+        .modal-overlay.open {
+            display: flex;
+        }
+
+        .modal {
+            width: min(520px, 100%);
+            max-height: calc(100vh - 36px);
+            overflow-y: auto;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, .2);
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 17px 19px;
+            border-bottom: 1px solid var(--kp-border);
+        }
+
+        .modal-title {
+            margin: 0;
+            font-size: 19px;
+            font-weight: 750;
+        }
+
+        .modal-subtitle {
+            margin: 3px 0 0;
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
+        .modal-close {
+            width: 34px;
+            height: 34px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--kp-border);
+            border-radius: 7px;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        .modal-body {
+            padding: 19px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .form-control {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            border: 1px solid #cbd8dd;
+            border-radius: 7px;
+            background: #fff;
+            color: var(--kp-text);
+            font-size: 15px;
+        }
+
+        .form-control:focus {
+            outline: 2px solid rgba(13, 65, 84, .15);
+            border-color: var(--kp-primary);
+        }
+
+        textarea.form-control {
+            min-height: 110px;
+            resize: vertical;
+        }
+
+        .form-help {
+            margin-top: 5px;
+            color: var(--kp-muted);
+            font-size: 12px;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 14px 19px;
+            border-top: 1px solid var(--kp-border);
+        }
+
+        @media (max-width: 1400px) {
+            .stats-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 1100px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar-stack {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                align-items: start;
+            }
+        }
+
+        @media (max-width: 800px) {
+            .payroll-page {
+                padding: 12px 10px 24px;
+            }
+
+            .run-hero-main {
+                flex-direction: column;
+            }
+
+            .hero-actions {
+                justify-content: flex-start;
+                width: 100%;
+            }
+
+            .workflow-steps {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+
+            .financial-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 560px) {
+            .stats-grid,
+            .workflow-steps,
+            .details-grid,
+            .financial-grid,
+            .sidebar-stack {
+                grid-template-columns: 1fr;
+            }
+
+            .run-hero,
+            .card-body,
+            .card-header,
+            .stat-card {
+                padding: 13px;
+            }
+
+            .hero-actions .btn,
+            .hero-actions form,
+            .hero-actions form .btn,
+            .payslip-actions .btn,
+            .payslip-actions form {
+                flex: 1 1 100%;
+            }
+
+            .hero-actions form .btn,
+            .payslip-actions form .btn {
+                width: 100%;
+            }
+        }
+    </style>
+
+    <div class="payroll-page">
+        @if (session('success'))
+            <div class="alert alert-success">
+                <div class="alert-icon">✓</div>
+                <div>{{ session('success') }}</div>
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div class="alert alert-danger">
+                <div class="alert-icon">!</div>
+                <div>{{ session('error') }}</div>
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="alert alert-danger">
+                <div class="alert-icon">!</div>
+                <div class="alert-content">
+                    <strong>Please review the following:</strong>
+                    <ul>
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+        @endif
+
+        {{-- PAGE HEADER: intentionally plain, without a colored background --}}
+        <div class="page-header">
+            <div>
+                <div class="breadcrumb">
+                    <a href="{{ route('payroll-runs.index') }}">Payroll Runs</a>
+                    <span> / </span>
+                    <span>Payroll Run Details</span>
+                </div>
+
+                <h1 class="page-title">Payroll Run Details</h1>
+                <p class="page-subtitle">
+                    Review payroll calculations, employee results, statutory deductions and posting status.
+                </p>
+            </div>
+
+            <a href="{{ route('payroll-runs.index') }}" class="btn btn-secondary">
+                ← Back to Payroll Runs
+            </a>
+        </div>
+
+        {{-- RUN HERO --}}
+        <section class="run-hero">
+            <div class="run-hero-main">
+                <div class="run-identity">
+                    <div class="run-label">Payroll Run</div>
+
+                    <h2 class="run-number">
+                        {{ $payrollRun->run_number ?? ('RUN-' . $payrollRun->id) }}
+                    </h2>
+
+                    <div class="run-meta">
+                        <span class="run-meta-item">
+                            <strong>Period:</strong>
+                            {{ optional($payrollRun->payrollPeriod)->name ?? '—' }}
+                        </span>
+
+                        <span class="run-meta-item">
+                            <strong>Start:</strong>
+                            {{ $formatDate($payrollRun->start_date ?? optional($payrollRun->payrollPeriod)->start_date) }}
+                        </span>
+
+                        <span class="run-meta-item">
+                            <strong>End:</strong>
+                            {{ $formatDate($payrollRun->end_date ?? optional($payrollRun->payrollPeriod)->end_date) }}
+                        </span>
+
+                        <span class="run-meta-item">
+                            <strong>Employees:</strong>
+                            {{ number_format($employeeCount) }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="hero-actions">
+                    <span class="status-badge {{ $statusClass }}">
+                        {{ $statusLabels[$status] ?? ucfirst($status) }}
+                    </span>
+
+                    @if ($canProcess)
+                        <form method="POST" action="{{ route('payroll-runs.process', $payrollRun) }}"
+                              onsubmit="return confirm('Calculate/process this payroll run?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-primary">Calculate Payroll</button>
+                        </form>
+                    @endif
+
+                    @if ($canRecalculate)
+                        <form method="POST" action="{{ route('payroll-runs.recalculate', $payrollRun) }}"
+                              onsubmit="return confirm('Recalculate this payroll run?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-primary">Recalculate</button>
+                        </form>
+                    @endif
+
+                    @if ($canReview)
+                        <form method="POST" action="{{ route('payroll-runs.review', $payrollRun) }}"
+                              onsubmit="return confirm('Mark this payroll run as reviewed?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-info">Mark Reviewed</button>
+                        </form>
+                    @endif
+
+                    @if ($canApprove)
+                        <form method="POST" action="{{ route('payroll-runs.approve', $payrollRun) }}"
+                              onsubmit="return confirm('Approve this payroll run?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-success">Approve</button>
+                        </form>
+                    @endif
+
+                    @if ($canPost)
+                        <form method="POST" action="{{ route('payroll-runs.post', $payrollRun) }}"
+                              onsubmit="return confirm('Post this payroll run? Posting finalizes the payroll.');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-success">Post Payroll</button>
+                        </form>
+                    @endif
+
+                    @if ($canReopen)
+                        <button type="button" class="btn btn-warning" onclick="openReopenModal()">
+                            Reopen
+                        </button>
+                    @endif
+
+                    @if ($canCancel)
+                        <form method="POST" action="{{ route('payroll-runs.cancel', $payrollRun) }}"
+                              onsubmit="return confirm('Cancel this payroll run?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-danger">Cancel</button>
+                        </form>
+                    @endif
+
+                    @if (!in_array($status, ['posted', 'cancelled'], true))
+                        <a href="{{ route('payroll-runs.edit', $payrollRun) }}" class="btn btn-secondary">
+                            Edit
+                        </a>
+                    @endif
+                </div>
+            </div>
+
+            @if ($status === 'posted')
+                <div class="payslip-actions">
+                    <div class="payslip-actions-label">
+                        Payroll is posted. Generate or review employee payslips.
+                    </div>
+
+                    <form method="POST"
+                          action="{{ route('payslips.generate.payroll-run', $payrollRun) }}"
+                          onsubmit="return confirm('Generate payslips for this posted payroll run?');">
+                        @csrf
+                        <button type="submit" class="btn btn-primary">Generate Payslips</button>
+                    </form>
+
+                    <a href="{{ route('payslips.index', ['payroll_run_id' => $payrollRun->id]) }}"
+                       class="btn btn-soft">
+                        View Payslips
+                    </a>
+                </div>
+            @endif
+        </section>
+
+        {{-- WORKFLOW --}}
+        <section class="card workflow-card">
+            <div class="card-body">
+                <div class="workflow-head">
+                    <strong>Payroll Workflow</strong>
+                    <span>Current stage: {{ $statusLabels[$status] ?? ucfirst($status) }}</span>
+                </div>
+
+                <div class="workflow-steps">
+                    @php
+                        $workflow = [
+                            ['Select Period', 'Payroll period'],
+                            ['Calculate', 'Process payroll'],
+                            ['Review', 'Check results'],
+                            ['Approve', 'Authorize payroll'],
+                            ['Post', 'Finalize payroll'],
+                        ];
+                    @endphp
+
+                    @foreach ($workflow as $index => $step)
+                        @php $stepNumber = $index + 1; @endphp
+                        <div class="workflow-step {{ $currentStep >= $stepNumber ? 'completed' : '' }} {{ $currentStep === $stepNumber ? 'active' : '' }}">
+                            <span class="workflow-step-number">{{ $stepNumber }}</span>
+                            <span class="workflow-step-title">{{ $step[0] }}</span>
+                            <span class="workflow-step-text">{{ $step[1] }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+
+        {{-- STATISTICS --}}
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Employees</div>
+                <div class="stat-value">{{ number_format($employeeCount) }}</div>
+                <div class="stat-note">{{ number_format($payableItems) }} payable</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Gross Pay</div>
+                <div class="stat-value">{{ $money($grossPay) }}</div>
+                <div class="stat-note">Total gross earnings</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Deductions</div>
+                <div class="stat-value">{{ $money($totalDeductions) }}</div>
+                <div class="stat-note">Employee deductions</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Net Pay</div>
+                <div class="stat-value">{{ $money($netPay) }}</div>
+                <div class="stat-note">Amount payable</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Employer Contributions</div>
+                <div class="stat-value">{{ $money($employerContributions) }}</div>
+                <div class="stat-note">Employer-side contributions</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Payroll Cost</div>
+                <div class="stat-value">{{ $money($totalPayrollCost) }}</div>
+                <div class="stat-note">Gross pay plus employer contributions</div>
+            </div>
+        </div>
+
+        <div class="main-grid">
+            <div class="content-stack">
+                {{-- RUN INFORMATION --}}
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Run Information</h3>
+                            <p class="card-subtitle">Payroll run and period information.</p>
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="details-grid">
+                            <div class="detail-item">
+                                <div class="detail-label">Run Number</div>
+                                <div class="detail-value">{{ $payrollRun->run_number ?? '—' }}</div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">Status</div>
+                                <div class="detail-value">
+                                    <span class="status-badge {{ $statusClass }}">
+                                        {{ $statusLabels[$status] ?? ucfirst($status) }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">Payroll Period</div>
+                                <div class="detail-value">{{ optional($payrollRun->payrollPeriod)->name ?? '—' }}</div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">Payroll Frequency</div>
+                                <div class="detail-value">
+                                    {{ optional($payrollRun->payrollPeriod)->frequency
+                                        ?? optional($payrollRun->company)->payroll_frequency
+                                        ?? 'Monthly' }}
+                                </div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">Start Date</div>
+                                <div class="detail-value">
+                                    {{ $formatDate($payrollRun->start_date ?? optional($payrollRun->payrollPeriod)->start_date) }}
+                                </div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">End Date</div>
+                                <div class="detail-value">
+                                    {{ $formatDate($payrollRun->end_date ?? optional($payrollRun->payrollPeriod)->end_date) }}
+                                </div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">Payment Date</div>
+                                <div class="detail-value">{{ $formatDate($payrollRun->payment_date) }}</div>
+                            </div>
+
+                            <div class="detail-item">
+                                <div class="detail-label">Currency</div>
+                                <div class="detail-value">
+                                    {{ $payrollRun->currency ?? optional($payrollRun->company)->currency ?? 'KES' }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- FINANCIAL SUMMARY --}}
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Financial Summary</h3>
+                            <p class="card-subtitle">Consolidated payroll values for this run.</p>
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="financial-grid">
+                            <div class="financial-box">
+                                <div class="label">Gross Pay</div>
+                                <div class="value">{{ $money($grossPay) }}</div>
+                            </div>
+
+                            <div class="financial-box">
+                                <div class="label">Total Deductions</div>
+                                <div class="value">{{ $money($totalDeductions) }}</div>
+                            </div>
+
+                            <div class="financial-box success">
+                                <div class="label">Net Pay</div>
+                                <div class="value">{{ $money($netPay) }}</div>
+                            </div>
+
+                            <div class="financial-box">
+                                <div class="label">Employer Contributions</div>
+                                <div class="value">{{ $money($employerContributions) }}</div>
+                            </div>
+
+                            <div class="financial-box primary">
+                                <div class="label">Total Payroll Cost</div>
+                                <div class="value">{{ $money($totalPayrollCost) }}</div>
+                            </div>
+
+                            <div class="financial-box">
+                                <div class="label">Calculated Employees</div>
+                                <div class="value">{{ number_format($calculatedItems) }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- EMPLOYEE PAYROLL RESULTS --}}
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Employee Payroll Results</h3>
+                            <p class="card-subtitle">Earnings, statutory deductions and net pay.</p>
+                        </div>
+
+                        <span class="status-badge status-processed">
+                            {{ number_format($employeeCount) }} Employees
+                        </span>
+                    </div>
+
+                    @if ($itemsCollection->isNotEmpty())
+                        <div class="table-wrapper">
+                            <table class="payroll-table">
+                                <thead>
+                                    <tr>
+                                        <th>Employee</th>
+                                        <th class="amount">Basic Salary</th>
+                                        <th class="amount">Allowances</th>
+                                        <th class="amount">Gross Pay</th>
+                                        <th class="amount">PAYE</th>
+                                        <th class="amount">NSSF</th>
+                                        <th class="amount">SHIF</th>
+                                        <th class="amount">Housing Levy</th>
+                                        <th class="amount">Other Deductions</th>
+                                        <th class="amount">Total Deductions</th>
+                                        <th class="amount">Net Pay</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    @foreach ($itemsCollection as $item)
+                                        @php
+                                            $allowances =
+                                                (float) ($item->housing_allowance ?? 0)
+                                                + (float) ($item->transport_allowance ?? 0)
+                                                + (float) ($item->other_allowances ?? 0)
+                                                + (float) ($item->overtime_pay ?? 0)
+                                                + (float) ($item->bonus ?? 0)
+                                                + (float) ($item->commission ?? 0);
+
+                                            $otherDeductions =
+                                                (float) ($item->loan_deductions ?? 0)
+                                                + (float) ($item->advance_deductions ?? 0)
+                                                + (float) ($item->pension_deductions ?? 0)
+                                                + (float) ($item->other_deductions ?? 0)
+                                                + (float) ($item->unpaid_leave_deduction ?? 0);
+
+                                            $employee = $item->employee ?? null;
+
+                                            $employeeName = $item->employee_name
+                                                ?? ($employee->full_name ?? null)
+                                                ?? trim(collect([
+                                                    $employee->first_name ?? null,
+                                                    $employee->middle_name ?? null,
+                                                    $employee->last_name ?? null,
+                                                ])->filter()->implode(' '));
+
+                                            $employeeName = $employeeName ?: '—';
+
+                                            $employeeNumber = $item->employee_number
+                                                ?? ($employee->employee_number ?? '—');
+
+                                            $itemStatus = $item->status ?? 'pending';
+
+                                            $itemStatusClass = match ($itemStatus) {
+                                                'calculated' => 'status-processed',
+                                                'reviewed' => 'status-reviewed',
+                                                'approved' => 'status-approved',
+                                                'posted' => 'status-posted',
+                                                'excluded' => 'status-excluded',
+                                                default => 'status-draft',
+                                            };
+                                        @endphp
+
+                                        <tr>
+                                            <td class="employee-cell">
+                                                <div class="employee-name">{{ $employeeName }}</div>
+                                                <div class="employee-number">{{ $employeeNumber }}</div>
+                                            </td>
+
+                                            <td class="amount">{{ $money($item->basic_salary ?? 0) }}</td>
+                                            <td class="amount">{{ $money($allowances) }}</td>
+                                            <td class="amount">{{ $money($item->gross_pay ?? 0) }}</td>
+                                            <td class="amount">{{ $money($item->paye ?? $item->paye_deduction ?? 0) }}</td>
+                                            <td class="amount">{{ $money($item->nssf ?? $item->nssf_deduction ?? 0) }}</td>
+                                            <td class="amount">{{ $money($item->shif ?? $item->shif_deduction ?? 0) }}</td>
+                                            <td class="amount">{{ $money($item->housing_levy ?? $item->housing_levy_deduction ?? 0) }}</td>
+                                            <td class="amount">{{ $money($otherDeductions) }}</td>
+                                            <td class="amount">{{ $money($item->total_deductions ?? 0) }}</td>
+                                            <td class="amount net-pay">{{ $money($item->net_pay ?? 0) }}</td>
+                                            <td>
+                                                <span class="status-badge {{ $itemStatusClass }}">
+                                                    {{ ucfirst(str_replace('_', ' ', $itemStatus)) }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <div class="empty-state">
+                            <strong>No employee payroll results</strong>
+                            There are currently no payroll items attached to this payroll run.
+                        </div>
+                    @endif
+                </section>
+
+                @if ($payrollRun->notes)
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Notes</h3>
+                                <p class="card-subtitle">Additional information for this payroll run.</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="notes-content">{{ $payrollRun->notes }}</div>
+                        </div>
+                    </section>
+                @endif
+
+                @if ($payrollRun->error_message)
+                    <section class="card error-card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Processing Error</h3>
+                                <p class="card-subtitle">The payroll run contains an error message.</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="error-content">{{ $payrollRun->error_message }}</div>
+                        </div>
+                    </section>
+                @endif
+            </div>
+
+            {{-- SIDEBAR --}}
+            <div class="sidebar-stack">
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Run Breakdown</h3>
+                            <p class="card-subtitle">Payroll item summary.</p>
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="breakdown-list">
+                            <div class="breakdown-row">
+                                <span class="label">Employees</span>
+                                <span class="value">{{ number_format($employeeCount) }}</span>
+                            </div>
+
+                            <div class="breakdown-row">
+                                <span class="label">Payable Items</span>
+                                <span class="value">{{ number_format($payableItems) }}</span>
+                            </div>
+
+                            <div class="breakdown-row">
+                                <span class="label">Calculated</span>
+                                <span class="value">{{ number_format($calculatedItems) }}</span>
+                            </div>
+
+                            <div class="breakdown-row">
+                                <span class="label">Excluded</span>
+                                <span class="value">{{ number_format($excludedItems) }}</span>
+                            </div>
+
+                            <div class="breakdown-divider"></div>
+
+                            <div class="breakdown-row">
+                                <span class="label">Gross Pay</span>
+                                <span class="value">{{ $money($grossPay) }}</span>
+                            </div>
+
+                            <div class="breakdown-row">
+                                <span class="label">Deductions</span>
+                                <span class="value">{{ $money($totalDeductions) }}</span>
+                            </div>
+
+                            <div class="breakdown-row breakdown-total">
+                                <span class="label">Net Pay</span>
+                                <span class="value">{{ $money($netPay) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Employer Cost</h3>
+                            <p class="card-subtitle">Employer-side payroll cost.</p>
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="breakdown-list">
+                            <div class="breakdown-row">
+                                <span class="label">Employer Contributions</span>
+                                <span class="value">{{ $money($employerContributions) }}</span>
+                            </div>
+
+                            <div class="breakdown-divider"></div>
+
+                            <div class="breakdown-row breakdown-total">
+                                <span class="label">Total Payroll Cost</span>
+                                <span class="value">{{ $money($totalPayrollCost) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Current Status</h3>
+                    </div>
+
+                    <div class="card-body">
+                        @php
+                            $statusNotices = [
+                                'draft' => ['notice-info', 'Payroll is still in draft', 'Review the payroll period and employee setup, then calculate payroll when ready.'],
+                                'processing' => ['notice-info', 'Payroll is processing', 'Payroll calculations are currently being processed.'],
+                                'processed' => ['notice-info', 'Payroll calculated', 'Payroll has been calculated and is ready for review.'],
+                                'reviewed' => ['notice-warning', 'Payroll reviewed', 'Payroll has been reviewed and is ready for approval.'],
+                                'approved' => ['notice-success', 'Payroll approved', 'Payroll has been approved and is ready to be posted.'],
+                                'posted' => ['notice-success', 'Payroll posted', 'This payroll run has been posted. You can generate and review payslips.'],
+                                'cancelled' => ['notice-danger', 'Payroll cancelled', 'This payroll run has been cancelled and cannot be processed normally.'],
+                            ];
+
+                            $notice = $statusNotices[$status] ?? ['', $statusLabels[$status] ?? ucfirst($status), 'Current payroll run status.'];
+                        @endphp
+
+                        <div class="status-notice {{ $notice[0] }}">
+                            <div class="status-notice-title">{{ $notice[1] }}</div>
+                            <div class="status-notice-text">{{ $notice[2] }}</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Audit Trail</h3>
+                            <p class="card-subtitle">Payroll run activity.</p>
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="audit-list">
+                            <div class="audit-item">
+                                <div class="audit-label">Created</div>
+                                <div class="audit-date">{{ $formatDateTime($payrollRun->created_at) }}</div>
+                                @if ($payrollRun->createdBy)
+                                    <div class="audit-user">By {{ $payrollRun->createdBy->name }}</div>
+                                @endif
+                            </div>
+
+                            @foreach ([
+                                ['processing_at', 'Processing Started', 'processingBy'],
+                                ['processed_at', 'Processed', 'processedBy'],
+                                ['reviewed_at', 'Reviewed', 'reviewedBy'],
+                                ['approved_at', 'Approved', 'approvedBy'],
+                                ['posted_at', 'Posted', 'postedBy'],
+                                ['cancelled_at', 'Cancelled', 'cancelledBy'],
+                            ] as [$dateField, $label, $userRelation])
+                                @if ($payrollRun->{$dateField} ?? false)
+                                    <div class="audit-item">
+                                        <div class="audit-label">{{ $label }}</div>
+                                        <div class="audit-date">
+                                            {{ $formatDateTime($payrollRun->{$dateField}) }}
+                                        </div>
+                                        @if ($payrollRun->{$userRelation})
+                                            <div class="audit-user">
+                                                By {{ $payrollRun->{$userRelation}->name }}
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endif
+                            @endforeach
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    {{-- REOPEN MODAL --}}
+    @if ($canReopen)
+        <div id="reopenModal" class="modal-overlay" onclick="handleReopenBackdropClick(event)">
+            <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reopenModalTitle">
+                <div class="modal-header">
+                    <div>
+                        <h3 id="reopenModalTitle" class="modal-title">Reopen Payroll Run</h3>
+                        <p class="modal-subtitle">Provide a reason for reopening this payroll run.</p>
+                    </div>
+
+                    <button type="button" class="modal-close" onclick="closeReopenModal()" aria-label="Close">
+                        ×
+                    </button>
+                </div>
+
+                <form method="POST" action="{{ route('payroll-runs.reopen', $payrollRun) }}">
+                    @csrf
+                    @method('PATCH')
+
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="reopen_reason" class="form-label">Reason</label>
+
+                            <textarea id="reopen_reason"
+                                      name="reason"
+                                      class="form-control"
+                                      required
+                                      maxlength="1000"
+                                      placeholder="Enter the reason for reopening this payroll run...">{{ old('reason') }}</textarea>
+
+                            <div class="form-help">
+                                The reason will be retained as part of the payroll audit trail.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeReopenModal()">
+                            Cancel
+                        </button>
+
+                        <button type="submit" class="btn btn-warning">Reopen Payroll</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    <script>
+        function openReopenModal() {
+            const modal = document.getElementById('reopenModal');
+            if (!modal) return;
+
+            modal.classList.add('open');
+
+            window.setTimeout(() => {
+                document.getElementById('reopen_reason')?.focus();
+            }, 50);
+        }
+
+        function closeReopenModal() {
+            document.getElementById('reopenModal')?.classList.remove('open');
+        }
+
+        function handleReopenBackdropClick(event) {
+            if (event.target === document.getElementById('reopenModal')) {
+                closeReopenModal();
+            }
+        }
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                closeReopenModal();
+            }
+        });
+
+        @if ($errors->has('reason'))
+            document.addEventListener('DOMContentLoaded', openReopenModal);
+        @endif
+    </script>
+</x-app-layout>

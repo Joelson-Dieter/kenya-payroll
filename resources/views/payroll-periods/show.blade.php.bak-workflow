@@ -1,0 +1,1416 @@
+<x-app-layout title="Payroll Period">
+<style>
+    :root {
+        --kp-primary: #0d4154;
+        --kp-primary-dark: #092f3d;
+        --kp-primary-soft: #eaf3f6;
+        --kp-border: #dbe5e9;
+        --kp-border-dark: #c7d7dc;
+        --kp-text: #17313b;
+        --kp-muted: #6b7d84;
+        --kp-success: #16835b;
+        --kp-success-soft: #eaf8f1;
+        --kp-danger: #c53d3d;
+        --kp-danger-soft: #fff0f0;
+        --kp-warning: #a96d17;
+        --kp-warning-soft: #fff7e8;
+        --kp-info: #28759a;
+        --kp-info-soft: #edf7fc;
+        --kp-shadow: 0 3px 12px rgba(9,47,61,.045);
+        --kp-shadow-hover: 0 8px 22px rgba(9,47,61,.085);
+    }
+
+    .kp-page {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        padding: 16px 18px 30px;
+        color: var(--kp-text);
+        font-size: 16px;
+    }
+
+    .kp-page *,
+    .kp-page input,
+    .kp-page select,
+    .kp-page textarea,
+    .kp-page button,
+    .kp-page a {
+        box-sizing: border-box;
+        font-size: 16px;
+    }
+
+    .kp-page-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 18px;
+        padding: 17px 19px;
+        background: linear-gradient(135deg,#fff 0%,#f8fbfc 100%);
+        border: 1px solid var(--kp-border);
+        border-radius: 15px;
+        box-shadow: var(--kp-shadow);
+    }
+
+    .kp-heading-area { min-width: 0; }
+
+    .kp-breadcrumb {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-bottom: 7px;
+        color: var(--kp-muted);
+        font-size: 14px;
+    }
+
+    .kp-breadcrumb a {
+        color: var(--kp-primary);
+        text-decoration: none;
+        font-weight: 650;
+    }
+
+    .kp-breadcrumb a:hover { text-decoration: underline; }
+    .kp-breadcrumb-separator { color: #9aaab0; }
+
+    .kp-page-title {
+        margin: 0;
+        color: #183944;
+        font-size: 25px;
+        line-height: 1.25;
+        font-weight: 750;
+        letter-spacing: -.025em;
+    }
+
+    .kp-page-subtitle {
+        margin: 6px 0 0;
+        color: var(--kp-muted);
+        font-size: 15px;
+        line-height: 1.5;
+    }
+
+    .kp-header-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .kp-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 40px;
+        padding: 9px 13px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        text-decoration: none;
+        font-weight: 650;
+        line-height: 1.25;
+        cursor: pointer;
+        transition: background .18s ease,border-color .18s ease,
+            color .18s ease,transform .18s ease,box-shadow .18s ease;
+        white-space: nowrap;
+    }
+
+    .kp-btn:hover { transform: translateY(-1px); }
+
+    .kp-btn-primary {
+        color: #fff;
+        background: var(--kp-primary);
+        border-color: var(--kp-primary);
+        box-shadow: 0 3px 8px rgba(13,65,84,.12);
+    }
+
+    .kp-btn-primary:hover {
+        color: #fff;
+        background: var(--kp-primary-dark);
+        border-color: var(--kp-primary-dark);
+    }
+
+    .kp-btn-success {
+        color: #fff;
+        background: var(--kp-success);
+        border-color: var(--kp-success);
+    }
+
+    .kp-btn-success:hover {
+        color: #fff;
+        background: #116d4c;
+        border-color: #116d4c;
+    }
+
+    .kp-btn-warning {
+        color: #fff;
+        background: var(--kp-warning);
+        border-color: var(--kp-warning);
+    }
+
+    .kp-btn-warning:hover {
+        color: #fff;
+        background: #8f5b12;
+        border-color: #8f5b12;
+    }
+
+    .kp-btn-secondary {
+        color: var(--kp-primary);
+        background: #fff;
+        border-color: var(--kp-border-dark);
+    }
+
+    .kp-btn-secondary:hover {
+        color: var(--kp-primary-dark);
+        background: var(--kp-primary-soft);
+        border-color: #a9c6cf;
+    }
+
+    .kp-btn-danger {
+        color: #fff;
+        background: var(--kp-danger);
+        border-color: var(--kp-danger);
+    }
+
+    .kp-btn-large {
+        min-height: 44px;
+        padding: 11px 16px;
+        font-weight: 700;
+    }
+
+    .kp-btn:disabled {
+        opacity: .65;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    .kp-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 11px;
+        border-radius: 999px;
+        font-size: 14px !important;
+        font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
+    }
+
+    .kp-status-dot {
+        width: 7px;
+        height: 7px;
+        flex: 0 0 7px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    .kp-status-open { color: var(--kp-info); background: var(--kp-info-soft); }
+    .kp-status-processing { color: var(--kp-warning); background: var(--kp-warning-soft); }
+    .kp-status-processed,
+    .kp-status-approved,
+    .kp-status-paid { color: var(--kp-success); background: var(--kp-success-soft); }
+    .kp-status-closed { color: #5e6870; background: #eef1f2; }
+    .kp-status-default { color: var(--kp-muted); background: #f1f4f5; }
+
+    .kp-alert {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 13px 15px;
+        margin-bottom: 16px;
+        border: 1px solid;
+        border-radius: 12px;
+        line-height: 1.5;
+    }
+
+    .kp-alert-success {
+        color: #126443;
+        background: var(--kp-success-soft);
+        border-color: #c5e9d7;
+    }
+
+    .kp-alert-error {
+        color: #9e3030;
+        background: var(--kp-danger-soft);
+        border-color: #f0cccc;
+    }
+
+    .kp-alert-icon { flex: 0 0 auto; font-weight: 800; }
+
+    .kp-period-hero {
+        position: relative;
+        overflow: hidden;
+        margin-bottom: 18px;
+        padding: 20px 22px;
+        color: var(--kp-text);
+        background: linear-gradient(135deg,#fff 0%,#f1f8fa 100%);
+        border: 1px solid #d7e6eb;
+        border-radius: 16px;
+        box-shadow: var(--kp-shadow);
+    }
+
+    .kp-period-hero::after {
+        content: "";
+        position: absolute;
+        width: 190px;
+        height: 190px;
+        right: -65px;
+        top: -110px;
+        border-radius: 50%;
+        background: rgba(40,117,154,.055);
+        pointer-events: none;
+    }
+
+    .kp-period-hero-content {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+    }
+
+    .kp-period-hero-main { min-width: 0; }
+
+    .kp-period-code {
+        display: inline-flex;
+        align-items: center;
+        margin-bottom: 9px;
+        padding: 5px 10px;
+        color: var(--kp-primary);
+        background: #eaf3f6;
+        border: 1px solid #d5e6eb;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+
+    .kp-period-title {
+        margin: 0;
+        color: #183944;
+        font-size: 25px;
+        line-height: 1.25;
+        font-weight: 750;
+        letter-spacing: -.02em;
+    }
+
+    .kp-period-description {
+        margin: 7px 0 0;
+        color: var(--kp-muted);
+        font-size: 15px;
+        line-height: 1.5;
+    }
+
+    .kp-period-hero-status { position: relative; z-index: 1; flex-shrink: 0; }
+
+    .kp-card {
+        position: relative;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid var(--kp-border);
+        border-radius: 16px;
+        box-shadow: var(--kp-shadow);
+        transition: box-shadow .2s ease;
+    }
+
+    .kp-card:hover { box-shadow: var(--kp-shadow-hover); }
+
+    .kp-card::before {
+        content: "";
+        display: block;
+        height: 3px;
+        background: linear-gradient(90deg,#d8e9ee,#edf5f7);
+    }
+
+    .kp-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 15px 18px;
+        background: #fff;
+        border-bottom: 1px solid #edf1f3;
+    }
+
+    .kp-card-heading { min-width: 0; }
+
+    .kp-card-title {
+        margin: 0;
+        color: var(--kp-primary);
+        font-size: 18px;
+        font-weight: 750;
+        line-height: 1.35;
+    }
+
+    .kp-card-subtitle {
+        margin: 4px 0 0;
+        color: var(--kp-muted);
+        font-size: 14px;
+        line-height: 1.45;
+    }
+
+    .kp-card-body { padding: 18px; }
+
+    .kp-overview-grid {
+        display: grid;
+        grid-template-columns: repeat(4,minmax(0,1fr));
+        gap: 13px;
+        margin-bottom: 18px;
+    }
+
+    .kp-stat-card {
+        --stat-color: var(--kp-primary);
+        --stat-bg: #f0f7fa;
+        --stat-border: #d9e9ee;
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        min-width: 0;
+        padding: 17px;
+        background: var(--stat-bg);
+        border: 1px solid var(--stat-border);
+        border-radius: 15px;
+        box-shadow: 0 3px 10px rgba(9,47,61,.035);
+        transition: transform .18s ease,box-shadow .18s ease;
+    }
+
+    .kp-stat-card::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: var(--stat-color);
+        opacity: .8;
+    }
+
+    .kp-stat-card::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        width: 88px;
+        height: 88px;
+        right: -34px;
+        bottom: -42px;
+        border-radius: 50%;
+        background: var(--stat-color);
+        opacity: .055;
+    }
+
+    .kp-stat-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--kp-shadow-hover);
+    }
+
+    .kp-stat-card.employees { --stat-color:#526578; --stat-bg:#f3f6f9; --stat-border:#e0e7ed; }
+    .kp-stat-card.gross { --stat-color:#247a9c; --stat-bg:#eef8fc; --stat-border:#d6eaf3; }
+    .kp-stat-card.deductions { --stat-color:#bd7b20; --stat-bg:#fff8eb; --stat-border:#f0e3c9; }
+    .kp-stat-card.net { --stat-color:#16835b; --stat-bg:#eef9f3; --stat-border:#d5ecdf; }
+
+    .kp-stat-label {
+        position: relative;
+        z-index: 1;
+        margin-bottom: 9px;
+        color: var(--kp-muted);
+        font-size: 14px;
+        font-weight: 650;
+    }
+
+    .kp-stat-value {
+        position: relative;
+        z-index: 1;
+        color: var(--stat-color);
+        font-size: clamp(19px,1.7vw,24px);
+        line-height: 1.3;
+        font-weight: 800;
+        letter-spacing: -.025em;
+        overflow-wrap: anywhere;
+    }
+
+    .kp-stat-meta {
+        position: relative;
+        z-index: 1;
+        margin-top: 6px;
+        color: var(--kp-muted);
+        font-size: 13px;
+        line-height: 1.4;
+    }
+
+    .kp-content-grid {
+        display: grid;
+        grid-template-columns: minmax(0,1.55fr) minmax(300px,.85fr);
+        gap: 18px;
+        align-items: start;
+    }
+
+    .kp-stack { display: grid; gap: 18px; min-width: 0; }
+
+    .kp-details {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        overflow: hidden;
+        border: 1px solid var(--kp-border);
+        border-radius: 12px;
+    }
+
+    .kp-detail-item {
+        min-width: 0;
+        padding: 13px 14px;
+        background: #fff;
+        border-bottom: 1px solid var(--kp-border);
+    }
+
+    .kp-detail-item:nth-child(odd) { border-right: 1px solid var(--kp-border); }
+    .kp-detail-item:nth-last-child(-n+2) { border-bottom: 0; }
+
+    .kp-detail-label {
+        margin-bottom: 5px;
+        color: var(--kp-muted);
+        font-size: 13px;
+        font-weight: 650;
+    }
+
+    .kp-detail-value {
+        color: var(--kp-text);
+        font-size: 16px;
+        font-weight: 650;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    .kp-workflow { display: grid; gap: 0; }
+
+    .kp-workflow-item {
+        position: relative;
+        display: flex;
+        gap: 13px;
+        padding-bottom: 19px;
+    }
+
+    .kp-workflow-item:last-child { padding-bottom: 0; }
+
+    .kp-workflow-marker {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 33px;
+        width: 33px;
+        height: 33px;
+        border-radius: 50%;
+        color: var(--kp-muted);
+        background: #f2f5f6;
+        border: 1px solid var(--kp-border);
+        font-size: 13px;
+        font-weight: 750;
+    }
+
+    .kp-workflow-item:not(:last-child) .kp-workflow-marker::after {
+        content: "";
+        position: absolute;
+        top: 32px;
+        left: 15px;
+        width: 1px;
+        height: calc(100% + 3px);
+        background: var(--kp-border);
+    }
+
+    .kp-workflow-item.is-current .kp-workflow-marker {
+        color: #fff;
+        background: var(--kp-primary);
+        border-color: var(--kp-primary);
+        box-shadow: 0 0 0 4px var(--kp-primary-soft);
+    }
+
+    .kp-workflow-item.is-complete .kp-workflow-marker {
+        color: #fff;
+        background: var(--kp-success);
+        border-color: var(--kp-success);
+    }
+
+    .kp-workflow-content { min-width: 0; padding-top: 3px; }
+    .kp-workflow-title { color: var(--kp-text); font-weight: 700; line-height: 1.45; }
+
+    .kp-workflow-description {
+        margin-top: 4px;
+        color: var(--kp-muted);
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    .kp-workflow-current,
+    .kp-workflow-complete {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 5px;
+        padding: 4px 7px;
+        border-radius: 999px;
+        font-size: 12px !important;
+        font-weight: 750;
+        vertical-align: middle;
+    }
+
+    .kp-workflow-current { color: var(--kp-primary); background: var(--kp-primary-soft); }
+    .kp-workflow-complete { color: var(--kp-success); background: var(--kp-success-soft); }
+
+    .kp-action-panel {
+        padding: 16px;
+        background: linear-gradient(135deg,#f2f8fa,#fbfdfe);
+        border: 1px solid #d8e7ec;
+        border-radius: 13px;
+    }
+
+    .kp-action-panel-title {
+        margin: 0;
+        color: var(--kp-primary);
+        font-size: 17px;
+        font-weight: 750;
+        line-height: 1.4;
+    }
+
+    .kp-action-panel-text {
+        margin: 7px 0 15px;
+        color: var(--kp-muted);
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .kp-action-panel .kp-btn { width: 100%; }
+    .kp-action-row { display: grid; gap: 9px; }
+    .kp-action-row.two { grid-template-columns: repeat(2,minmax(0,1fr)); }
+
+    .kp-status-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 15px;
+        background: #f8fafb;
+        border: 1px solid var(--kp-border);
+        border-radius: 12px;
+    }
+
+    .kp-status-summary-label { margin-bottom: 5px; color: var(--kp-muted); font-size: 14px; }
+    .kp-status-summary-value { color: var(--kp-text); font-size: 17px; font-weight: 750; }
+
+    .kp-note {
+        padding: 15px;
+        color: var(--kp-text);
+        background: #f0f7fa;
+        border: 1px solid #d7e7ec;
+        border-radius: 12px;
+        line-height: 1.6;
+    }
+
+    .kp-note-label { margin-bottom: 6px; color: var(--kp-primary); font-weight: 750; }
+
+    .kp-reopen-panel {
+        padding: 16px;
+        background: #fff9ed;
+        border: 1px solid #efdfbd;
+        border-radius: 13px;
+    }
+
+    .kp-reopen-title {
+        margin: 0;
+        color: #8a5d16;
+        font-size: 17px;
+        font-weight: 750;
+    }
+
+    .kp-reopen-text {
+        margin: 7px 0 14px;
+        color: #735a31;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .kp-reopen-warning {
+        margin-bottom: 14px;
+        padding: 11px 12px;
+        background: rgba(255,255,255,.7);
+        border: 1px solid #ead9b7;
+        border-radius: 9px;
+        color: #6f5429;
+        font-size: 14px;
+        line-height: 1.55;
+    }
+
+    .kp-footer-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 9px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+        padding: 14px 16px;
+        background: #fff;
+        border: 1px solid var(--kp-border);
+        border-radius: 14px;
+        box-shadow: var(--kp-shadow);
+    }
+
+    @media (max-width:1180px) {
+        .kp-overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .kp-content-grid { grid-template-columns: minmax(0,1fr); }
+    }
+
+    @media (max-width:760px) {
+        .kp-page { padding: 12px 10px 24px; }
+        .kp-page-header { flex-direction: column; align-items: stretch; padding: 15px; }
+        .kp-period-hero-content { flex-direction: column; align-items: flex-start; }
+        .kp-header-actions { justify-content: flex-start; }
+        .kp-period-hero { padding: 17px; }
+        .kp-period-hero-status { align-self: flex-start; }
+        .kp-card-header { padding: 14px 15px; }
+        .kp-card-body { padding: 15px; }
+        .kp-details { grid-template-columns: 1fr; }
+        .kp-detail-item:nth-child(odd) { border-right: 0; }
+        .kp-detail-item:nth-last-child(-n+2) { border-bottom: 1px solid var(--kp-border); }
+        .kp-detail-item:last-child { border-bottom: 0; }
+        .kp-action-row.two { grid-template-columns: 1fr; }
+        .kp-footer-actions { justify-content: flex-start; }
+    }
+
+    @media (max-width:520px) {
+        .kp-overview-grid { grid-template-columns: 1fr; }
+        .kp-card-header { align-items: flex-start; flex-direction: column; }
+        .kp-header-actions { width: 100%; }
+        .kp-header-actions > a,
+        .kp-header-actions > form { flex: 1 1 auto; }
+        .kp-header-actions > form .kp-btn { width: 100%; }
+        .kp-period-title,
+        .kp-page-title { font-size: 22px; }
+        .kp-footer-actions { align-items: stretch; flex-direction: column; }
+        .kp-footer-actions > a,
+        .kp-footer-actions > form,
+        .kp-footer-actions > form .kp-btn { width: 100%; }
+        .kp-status-summary { align-items: flex-start; flex-direction: column; }
+        .kp-stat-value { font-size: 22px; }
+    }
+</style>
+
+@php
+    $status = strtolower((string) $payrollPeriod->status);
+
+    $statusClass = match ($status) {
+        'open' => 'kp-status-open',
+        'processing' => 'kp-status-processing',
+        'processed' => 'kp-status-processed',
+        'approved' => 'kp-status-approved',
+        'paid' => 'kp-status-paid',
+        'closed' => 'kp-status-closed',
+        default => 'kp-status-default',
+    };
+
+    $statusLabel = match ($status) {
+        'open' => 'Open',
+        'processing' => 'Processing',
+        'processed' => 'Processed',
+        'approved' => 'Approved',
+        'paid' => 'Paid',
+        'closed' => 'Closed',
+        default => ucfirst(str_replace('_', ' ', $status)),
+    };
+
+    $workflow = [
+        'open' => [
+            'label' => 'Open',
+            'description' => 'Payroll period is open for preparation.',
+        ],
+        'processing' => [
+            'label' => 'Processing',
+            'description' => 'Payroll calculations are being processed.',
+        ],
+        'processed' => [
+            'label' => 'Processed',
+            'description' => 'Payroll calculations have been completed.',
+        ],
+        'approved' => [
+            'label' => 'Approved',
+            'description' => 'Payroll has been reviewed and approved.',
+        ],
+        'paid' => [
+            'label' => 'Paid',
+            'description' => 'Payroll payments have been completed.',
+        ],
+        'closed' => [
+            'label' => 'Closed',
+            'description' => 'Payroll period has been closed but may be reopened for controlled corrections.',
+        ],
+    ];
+
+    $workflowKeys = array_keys($workflow);
+    $currentIndex = array_search($status, $workflowKeys, true);
+
+    if ($currentIndex === false) {
+        $currentIndex = 0;
+    }
+
+    $durationDays = 0;
+
+    if ($payrollPeriod->start_date && $payrollPeriod->end_date) {
+        $durationDays = $payrollPeriod->start_date->diffInDays($payrollPeriod->end_date) + 1;
+    }
+
+    /*
+     * Paid periods remain protected.
+     * Processing, Processed, Approved and Closed periods can display
+     * the reopen action. The controller must validate the transition.
+     */
+    $canReopenPeriod = in_array(
+        $status,
+        ['processing', 'processed', 'approved', 'closed'],
+        true
+    );
+@endphp
+
+<div class="kp-page">
+
+    {{-- Flash messages --}}
+    @if(session('success'))
+        <div class="kp-alert kp-alert-success">
+            <span class="kp-alert-icon">✓</span>
+            <div>{{ session('success') }}</div>
+        </div>
+    @endif
+
+    @if(session('error'))
+        <div class="kp-alert kp-alert-error">
+            <span class="kp-alert-icon">!</span>
+            <div>{{ session('error') }}</div>
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="kp-alert kp-alert-error">
+            <span class="kp-alert-icon">!</span>
+            <div>
+                @foreach($errors->all() as $error)
+                    <div>{{ $error }}</div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    {{-- Page header --}}
+    <div class="kp-page-header">
+        <div class="kp-heading-area">
+            <div class="kp-breadcrumb">
+                <a href="{{ route('payroll-periods.index') }}">Payroll Periods</a>
+                <span class="kp-breadcrumb-separator">/</span>
+                <span>{{ $payrollPeriod->name }}</span>
+            </div>
+
+            <h1 class="kp-page-title">{{ $payrollPeriod->name }}</h1>
+            <p class="kp-page-subtitle">
+                View payroll period details, payroll summary and processing workflow.
+            </p>
+        </div>
+
+        <div class="kp-header-actions">
+            <a href="{{ route('payroll-periods.index') }}" class="kp-btn kp-btn-secondary">
+                ← Back to Periods
+            </a>
+
+            @if($status === 'open')
+                <form method="POST"
+                      action="{{ route('payroll-periods.process', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Start processing this payroll period?');">
+                    @csrf
+                    <button type="submit" class="kp-btn kp-btn-primary">▶ Process Payroll</button>
+                </form>
+
+            @elseif($status === 'processing')
+                <a href="{{ route('payroll-periods.show', $payrollPeriod) }}"
+                   class="kp-btn kp-btn-secondary">↻ Refresh Processing</a>
+
+                @if($canReopenPeriod)
+                    <form method="POST"
+                          action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                          style="margin:0"
+                          onsubmit="return confirm('Reopen this payroll period? It will return to Open status. Verify the payroll run before recalculating.');">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Period</button>
+                    </form>
+                @endif
+
+            @elseif($status === 'processed')
+                <form method="POST"
+                      action="{{ route('payroll-periods.approve', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Approve this processed payroll?');">
+                    @csrf
+                    <button type="submit" class="kp-btn kp-btn-success">✓ Approve Payroll</button>
+                </form>
+
+                @if($canReopenPeriod)
+                    <form method="POST"
+                          action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                          style="margin:0"
+                          onsubmit="return confirm('Reopen this payroll period for correction?');">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Period</button>
+                    </form>
+                @endif
+
+            @elseif($status === 'approved')
+                <form method="POST"
+                      action="{{ route('payroll-periods.mark-paid', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Mark this payroll as paid?');">
+                    @csrf
+                    <button type="submit" class="kp-btn kp-btn-success">✓ Mark as Paid</button>
+                </form>
+
+                @if($canReopenPeriod)
+                    <form method="POST"
+                          action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                          style="margin:0"
+                          onsubmit="return confirm('Reopen this payroll period for correction?');">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Period</button>
+                    </form>
+                @endif
+
+            @elseif($status === 'paid')
+                <form method="POST"
+                      action="{{ route('payroll-periods.close', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Close this payroll period? Once closed, it will be locked.');">
+                    @csrf
+                    <button type="submit" class="kp-btn kp-btn-primary">🔒 Close Payroll</button>
+                </form>
+
+            @elseif($status === 'closed')
+                <form method="POST"
+                      action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Reopen this payroll period for correction? The period will return to Open status.');">
+                    @csrf
+                    @method('PATCH')
+                    <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Period</button>
+                </form>
+            @endif
+
+            @if(!in_array($status, ['closed', 'paid'], true))
+                <a href="{{ route('payroll-periods.edit', $payrollPeriod) }}"
+                   class="kp-btn kp-btn-secondary">Edit Period</a>
+            @endif
+        </div>
+    </div>
+
+    {{-- Period hero --}}
+    <section class="kp-period-hero">
+        <div class="kp-period-hero-content">
+            <div class="kp-period-hero-main">
+                <div class="kp-period-code">{{ $payrollPeriod->code }}</div>
+                <h2 class="kp-period-title">{{ $payrollPeriod->name }}</h2>
+                <p class="kp-period-description">
+                    Payroll period {{ $payrollPeriod->code }} covering
+                    {{ optional($payrollPeriod->start_date)->format('d M Y') }}
+                    to
+                    {{ optional($payrollPeriod->end_date)->format('d M Y') }}
+                </p>
+            </div>
+
+            <div class="kp-period-hero-status">
+                <span class="kp-status {{ $statusClass }}">
+                    <span class="kp-status-dot"></span>{{ $statusLabel }}
+                </span>
+            </div>
+        </div>
+    </section>
+
+    {{-- Payroll overview --}}
+    <div class="kp-overview-grid">
+        <div class="kp-stat-card employees">
+            <div class="kp-stat-label">Employees</div>
+            <div class="kp-stat-value">{{ number_format($summary['employees'] ?? 0) }}</div>
+            <div class="kp-stat-meta">Payroll employees</div>
+        </div>
+
+        <div class="kp-stat-card gross">
+            <div class="kp-stat-label">Gross Pay</div>
+            <div class="kp-stat-value">KSh {{ number_format($summary['gross_pay'] ?? 0, 2) }}</div>
+            <div class="kp-stat-meta">Total gross earnings</div>
+        </div>
+
+        <div class="kp-stat-card deductions">
+            <div class="kp-stat-label">Deductions</div>
+            <div class="kp-stat-value">KSh {{ number_format($summary['deductions'] ?? 0, 2) }}</div>
+            <div class="kp-stat-meta">Total payroll deductions</div>
+        </div>
+
+        <div class="kp-stat-card net">
+            <div class="kp-stat-label">Net Pay</div>
+            <div class="kp-stat-value">KSh {{ number_format($summary['net_pay'] ?? 0, 2) }}</div>
+            <div class="kp-stat-meta">Amount payable to employees</div>
+        </div>
+    </div>
+
+    <div class="kp-content-grid">
+
+        {{-- Left column --}}
+        <div class="kp-stack">
+
+            {{-- Period details --}}
+            <section class="kp-card">
+                <div class="kp-card-header">
+                    <div class="kp-card-heading">
+                        <h2 class="kp-card-title">Period Details</h2>
+                        <p class="kp-card-subtitle">Basic information for this payroll period.</p>
+                    </div>
+                </div>
+
+                <div class="kp-card-body">
+                    <div class="kp-details">
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Period Name</div>
+                            <div class="kp-detail-value">{{ $payrollPeriod->name }}</div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Period Code</div>
+                            <div class="kp-detail-value">{{ $payrollPeriod->code }}</div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Start Date</div>
+                            <div class="kp-detail-value">{{ optional($payrollPeriod->start_date)->format('d M Y') }}</div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">End Date</div>
+                            <div class="kp-detail-value">{{ optional($payrollPeriod->end_date)->format('d M Y') }}</div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Pay Date</div>
+                            <div class="kp-detail-value">
+                                {{ $payrollPeriod->pay_date ? $payrollPeriod->pay_date->format('d M Y') : '—' }}
+                            </div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Duration</div>
+                            <div class="kp-detail-value">
+                                @if($durationDays > 0)
+                                    {{ number_format($durationDays) }} {{ $durationDays === 1 ? 'day' : 'days' }}
+                                @else
+                                    —
+                                @endif
+                            </div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Created</div>
+                            <div class="kp-detail-value">{{ optional($payrollPeriod->created_at)->format('d M Y H:i') }}</div>
+                        </div>
+                        <div class="kp-detail-item">
+                            <div class="kp-detail-label">Last Updated</div>
+                            <div class="kp-detail-value">{{ optional($payrollPeriod->updated_at)->format('d M Y H:i') }}</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Payroll action --}}
+            <section class="kp-card">
+                <div class="kp-card-header">
+                    <div class="kp-card-heading">
+                        <h2 class="kp-card-title">Payroll Action</h2>
+                        <p class="kp-card-subtitle">Continue the payroll workflow from the current stage.</p>
+                    </div>
+                    <span class="kp-status {{ $statusClass }}">
+                        <span class="kp-status-dot"></span>{{ $statusLabel }}
+                    </span>
+                </div>
+
+                <div class="kp-card-body">
+                    @if($status === 'open')
+                        <div class="kp-action-panel">
+                            <h3 class="kp-action-panel-title">Payroll is ready for processing</h3>
+                            <p class="kp-action-panel-text">
+                                Start payroll processing to calculate employee earnings,
+                                statutory deductions, other deductions and net pay.
+                            </p>
+                            <form method="POST"
+                                  action="{{ route('payroll-periods.process', $payrollPeriod) }}"
+                                  onsubmit="return confirm('Start processing this payroll period?');">
+                                @csrf
+                                <button type="submit" class="kp-btn kp-btn-primary kp-btn-large">
+                                    ▶ Start Payroll Processing
+                                </button>
+                            </form>
+                        </div>
+
+                    @elseif($status === 'processing')
+                        <div class="kp-reopen-panel">
+                            <h3 class="kp-reopen-title">Payroll processing is in progress</h3>
+                            <p class="kp-reopen-text">
+                                This period is currently marked as Processing. If the payroll
+                                run is stuck or you need to correct it, you can return the period
+                                to Open status.
+                            </p>
+                            <div class="kp-reopen-warning">
+                                <strong>Important:</strong>
+                                Reopening the period does not automatically cancel, reverse or
+                                recalculate an existing payroll run. Check the associated payroll
+                                run before processing again to avoid duplicate or inconsistent results.
+                            </div>
+                            <div class="kp-action-row two">
+                                <a href="{{ route('payroll-periods.show', $payrollPeriod) }}"
+                                   class="kp-btn kp-btn-secondary">↻ Refresh Status</a>
+
+                                @if($canReopenPeriod)
+                                    <form method="POST"
+                                          action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                                          onsubmit="return confirm('Reopen this payroll period? It will return to Open status. Verify the associated payroll run before processing again.');">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="kp-btn kp-btn-warning" style="width:100%;">
+                                            ↺ Reopen Period
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+
+                    @elseif($status === 'processed')
+                        <div class="kp-action-panel">
+                            <h3 class="kp-action-panel-title">Payroll is ready for review</h3>
+                            <p class="kp-action-panel-text">
+                                Review the completed payroll results before approving the payroll.
+                            </p>
+                            <div class="kp-action-row two">
+                                <a href="{{ route('payroll-periods.show', $payrollPeriod) }}"
+                                   class="kp-btn kp-btn-secondary">View Payroll</a>
+                                <form method="POST"
+                                      action="{{ route('payroll-periods.approve', $payrollPeriod) }}"
+                                      onsubmit="return confirm('Approve this processed payroll?');">
+                                    @csrf
+                                    <button type="submit" class="kp-btn kp-btn-success" style="width:100%;">
+                                        ✓ Approve Payroll
+                                    </button>
+                                </form>
+                            </div>
+                            @if($canReopenPeriod)
+                                <form method="POST"
+                                      action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                                      style="margin-top:10px"
+                                      onsubmit="return confirm('Reopen this payroll period for correction?');">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="kp-btn kp-btn-warning kp-btn-large">
+                                        ↺ Reopen Period
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+
+                    @elseif($status === 'approved')
+                        <div class="kp-action-panel">
+                            <h3 class="kp-action-panel-title">Payroll has been approved</h3>
+                            <p class="kp-action-panel-text">
+                                Once employee payments are completed, mark the payroll as paid.
+                            </p>
+                            <div class="kp-action-row">
+                                <form method="POST"
+                                      action="{{ route('payroll-periods.mark-paid', $payrollPeriod) }}"
+                                      onsubmit="return confirm('Mark this payroll as paid?');">
+                                    @csrf
+                                    <button type="submit" class="kp-btn kp-btn-success kp-btn-large">
+                                        ✓ Mark Payroll as Paid
+                                    </button>
+                                </form>
+
+                                @if($canReopenPeriod)
+                                    <form method="POST"
+                                          action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                                          onsubmit="return confirm('Reopen this payroll period for correction?');">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="kp-btn kp-btn-warning kp-btn-large">
+                                            ↺ Reopen Period
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+
+                    @elseif($status === 'paid')
+                        <div class="kp-action-panel">
+                            <h3 class="kp-action-panel-title">Payroll payments are complete</h3>
+                            <p class="kp-action-panel-text">
+                                Close the payroll period to lock it as a final record.
+                            </p>
+                            <form method="POST"
+                                  action="{{ route('payroll-periods.close', $payrollPeriod) }}"
+                                  onsubmit="return confirm('Close this payroll period? Once closed, it will be locked.');">
+                                @csrf
+                                <button type="submit" class="kp-btn kp-btn-primary kp-btn-large">
+                                    🔒 Close Payroll Period
+                                </button>
+                            </form>
+                        </div>
+
+                    @elseif($status === 'closed')
+                        <div class="kp-reopen-panel">
+                            <h3 class="kp-reopen-title">Payroll period is closed</h3>
+                            <p class="kp-reopen-text">
+                                If a correction is required, reopen the period and return it to
+                                Open status.
+                            </p>
+                            <div class="kp-reopen-warning">
+                                <strong>Important:</strong>
+                                Reopening the period does not automatically recalculate payroll.
+                                Review and reopen the associated payroll run separately where required.
+                            </div>
+                            <form method="POST"
+                                  action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                                  onsubmit="return confirm('Reopen this payroll period for correction?');">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="kp-btn kp-btn-warning kp-btn-large">
+                                    ↺ Reopen Payroll Period
+                                </button>
+                            </form>
+                        </div>
+
+                    @else
+                        <div class="kp-action-panel">
+                            <h3 class="kp-action-panel-title">Payroll status requires attention</h3>
+                            <p class="kp-action-panel-text">
+                                The current status is <strong>{{ $statusLabel }}</strong>.
+                                Review the payroll period before continuing.
+                            </p>
+                        </div>
+                    @endif
+                </div>
+            </section>
+
+            {{-- Notes --}}
+            @if($payrollPeriod->notes)
+                <section class="kp-card">
+                    <div class="kp-card-header">
+                        <div class="kp-card-heading">
+                            <h2 class="kp-card-title">Notes</h2>
+                            <p class="kp-card-subtitle">Additional information about this payroll period.</p>
+                        </div>
+                    </div>
+                    <div class="kp-card-body">
+                        <div class="kp-note">
+                            <div class="kp-note-label">Period Notes</div>
+                            <div>{{ $payrollPeriod->notes }}</div>
+                        </div>
+                    </div>
+                </section>
+            @endif
+        </div>
+
+        {{-- Right column --}}
+        <div class="kp-stack">
+
+            {{-- Workflow --}}
+            <section class="kp-card">
+                <div class="kp-card-header">
+                    <div class="kp-card-heading">
+                        <h2 class="kp-card-title">Payroll Workflow</h2>
+                        <p class="kp-card-subtitle">Current payroll processing stage.</p>
+                    </div>
+                </div>
+                <div class="kp-card-body">
+                    <div class="kp-workflow">
+                        @foreach($workflow as $key => $step)
+                            @php
+                                $stepIndex = array_search($key, $workflowKeys, true);
+                                $isCurrent = $key === $status;
+                                $isComplete = $stepIndex < $currentIndex;
+                            @endphp
+
+                            <div class="kp-workflow-item {{ $isCurrent ? 'is-current' : '' }} {{ $isComplete ? 'is-complete' : '' }}">
+                                <div class="kp-workflow-marker">
+                                    @if($isComplete)
+                                        ✓
+                                    @else
+                                        {{ $stepIndex + 1 }}
+                                    @endif
+                                </div>
+                                <div class="kp-workflow-content">
+                                    <div class="kp-workflow-title">
+                                        {{ $step['label'] }}
+                                        @if($isCurrent)
+                                            <span class="kp-workflow-current">Current</span>
+                                        @elseif($isComplete)
+                                            <span class="kp-workflow-complete">Complete</span>
+                                        @endif
+                                    </div>
+                                    <div class="kp-workflow-description">{{ $step['description'] }}</div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+
+            {{-- Status --}}
+            <section class="kp-card">
+                <div class="kp-card-header">
+                    <div class="kp-card-heading">
+                        <h2 class="kp-card-title">Period Status</h2>
+                        <p class="kp-card-subtitle">Current state of this payroll period.</p>
+                    </div>
+                </div>
+                <div class="kp-card-body">
+                    <div class="kp-status-summary">
+                        <div>
+                            <div class="kp-status-summary-label">Current Status</div>
+                            <div class="kp-status-summary-value">{{ $statusLabel }}</div>
+                        </div>
+                        <span class="kp-status {{ $statusClass }}">
+                            <span class="kp-status-dot"></span>{{ $statusLabel }}
+                        </span>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Next step --}}
+            <section class="kp-card">
+                <div class="kp-card-header">
+                    <div class="kp-card-heading">
+                        <h2 class="kp-card-title">Next Step</h2>
+                        <p class="kp-card-subtitle">Guidance for the current payroll status.</p>
+                    </div>
+                </div>
+                <div class="kp-card-body">
+                    @if($status === 'open')
+                        <div class="kp-note">
+                            <div class="kp-note-label">Start Payroll Processing</div>
+                            The payroll period is open and ready. Click Process Payroll to begin calculating employee payroll.
+                        </div>
+                    @elseif($status === 'processing')
+                        <div class="kp-note">
+                            <div class="kp-note-label">Processing Needs Review</div>
+                            The period is marked as Processing. If processing is stuck, verify the associated payroll run before reopening and processing again.
+                        </div>
+                    @elseif($status === 'processed')
+                        <div class="kp-note">
+                            <div class="kp-note-label">Review and Approve</div>
+                            Review the payroll results and approve the payroll when satisfied.
+                        </div>
+                    @elseif($status === 'approved')
+                        <div class="kp-note">
+                            <div class="kp-note-label">Complete Payment</div>
+                            Once employee payments are completed, mark the payroll as paid.
+                        </div>
+                    @elseif($status === 'paid')
+                        <div class="kp-note">
+                            <div class="kp-note-label">Close Payroll</div>
+                            Close the payroll period to lock the final payroll record.
+                        </div>
+                    @elseif($status === 'closed')
+                        <div class="kp-note">
+                            <div class="kp-note-label">Correction Required?</div>
+                            Reopen the period if a correction is needed, then review the associated payroll run before recalculating.
+                        </div>
+                    @endif
+                </div>
+            </section>
+        </div>
+    </div>
+
+    {{-- Bottom actions --}}
+    <div class="kp-footer-actions">
+        <a href="{{ route('payroll-periods.index') }}" class="kp-btn kp-btn-secondary">
+            ← Back to Payroll Periods
+        </a>
+
+        @if(!in_array($status, ['closed', 'paid'], true))
+            <a href="{{ route('payroll-periods.edit', $payrollPeriod) }}"
+               class="kp-btn kp-btn-secondary">Edit Payroll Period</a>
+        @endif
+
+        @if($status === 'open')
+            <form method="POST"
+                  action="{{ route('payroll-periods.process', $payrollPeriod) }}"
+                  style="margin:0"
+                  onsubmit="return confirm('Start processing this payroll period?');">
+                @csrf
+                <button type="submit" class="kp-btn kp-btn-primary">▶ Process Payroll</button>
+            </form>
+
+        @elseif($status === 'processing' && $canReopenPeriod)
+            <form method="POST"
+                  action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                  style="margin:0"
+                  onsubmit="return confirm('Reopen this processing payroll period? Verify the associated payroll run before processing again.');">
+                @csrf
+                @method('PATCH')
+                <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Payroll Period</button>
+            </form>
+
+        @elseif($status === 'processed')
+            <form method="POST"
+                  action="{{ route('payroll-periods.approve', $payrollPeriod) }}"
+                  style="margin:0"
+                  onsubmit="return confirm('Approve this processed payroll?');">
+                @csrf
+                <button type="submit" class="kp-btn kp-btn-success">✓ Approve Payroll</button>
+            </form>
+
+            @if($canReopenPeriod)
+                <form method="POST"
+                      action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Reopen this payroll period for correction?');">
+                    @csrf
+                    @method('PATCH')
+                    <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Payroll Period</button>
+                </form>
+            @endif
+
+        @elseif($status === 'approved')
+            <form method="POST"
+                  action="{{ route('payroll-periods.mark-paid', $payrollPeriod) }}"
+                  style="margin:0"
+                  onsubmit="return confirm('Mark this payroll as paid?');">
+                @csrf
+                <button type="submit" class="kp-btn kp-btn-success">✓ Mark as Paid</button>
+            </form>
+
+            @if($canReopenPeriod)
+                <form method="POST"
+                      action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                      style="margin:0"
+                      onsubmit="return confirm('Reopen this payroll period for correction?');">
+                    @csrf
+                    @method('PATCH')
+                    <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Payroll Period</button>
+                </form>
+            @endif
+
+        @elseif($status === 'paid')
+            <form method="POST"
+                  action="{{ route('payroll-periods.close', $payrollPeriod) }}"
+                  style="margin:0"
+                  onsubmit="return confirm('Close this payroll period? Once closed, it will be locked.');">
+                @csrf
+                <button type="submit" class="kp-btn kp-btn-primary">🔒 Close Payroll</button>
+            </form>
+
+        @elseif($status === 'closed' && $canReopenPeriod)
+            <form method="POST"
+                  action="{{ route('payroll-periods.reopen', $payrollPeriod) }}"
+                  style="margin:0"
+                  onsubmit="return confirm('Reopen this payroll period for correction?');">
+                @csrf
+                @method('PATCH')
+                <button type="submit" class="kp-btn kp-btn-warning">↺ Reopen Payroll Period</button>
+            </form>
+        @endif
+    </div>
+</div>
+</x-app-layout>
