@@ -45,7 +45,7 @@ use App\Http\Controllers\ShifController;
 use App\Http\Controllers\StatutoryReturnController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
-
+use App\Http\Controllers\SalaryCalculatorController;
 /*
 |--------------------------------------------------------------------------
 | Public Routes
@@ -898,6 +898,15 @@ Route::middleware('auth')->group(function () {
             ->only(['index', 'create', 'store', 'show', 'edit', 'update'])
             ->names('applications');
     });
+            Route::get('/salary-calculator', [
+            SalaryCalculatorController::class,
+            'index',
+        ])->name('salary-calculator.index');
+
+        Route::post('/salary-calculator/calculate', [
+            SalaryCalculatorController::class,
+            'calculate',
+        ])->name('salary-calculator.calculate');
 
     /*
     |--------------------------------------------------------------------------
