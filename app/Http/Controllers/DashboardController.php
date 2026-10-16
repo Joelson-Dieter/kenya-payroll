@@ -82,10 +82,20 @@ class DashboardController extends Controller
             return $query;
         };
 
-        $employeeQuery = $scopeCompany(
-            Employee::query(),
-            (new Employee())->getTable()
-        );
+        /*
+        |--------------------------------------------------------------------------
+        | Employee records
+        |--------------------------------------------------------------------------
+        |
+        | This dashboard has no company selector, and existing employee records
+        | may not yet have company_id assigned. Count the employee records
+        | available in the system instead of hiding unassigned employees behind
+        | the default company scope. Payroll runs and payroll totals remain
+        | company-scoped below.
+        |
+        */
+
+        $employeeQuery = Employee::query();
 
         $employeeIds = (clone $employeeQuery)
             ->select('id')
