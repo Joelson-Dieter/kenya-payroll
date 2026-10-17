@@ -1,3 +1,4 @@
+
 {{-- resources/views/payslips/print.blade.php --}}
 <!DOCTYPE html>
 <html lang="en">
@@ -26,16 +27,18 @@
 
         html {
             font-family: Arial, Helvetica, sans-serif;
-            font-size: 13px;
+            font-size: 16px;
             color: var(--text);
             -webkit-text-size-adjust: 100%;
         }
 
         body {
             margin: 0;
-            padding: 24px;
+            padding: 20px;
             background: #edf2f5;
-            line-height: 1.45;
+            color: var(--text);
+            font-size: 16px;
+            line-height: 1.5;
         }
 
         button,
@@ -46,20 +49,20 @@
         .toolbar {
             max-width: 1000px;
             margin: 0 auto 18px;
-            padding: 12px 16px;
+            padding: 14px 16px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
             flex-wrap: wrap;
-            background: var(--white);
+            background: #fff;
             border: 1px solid var(--border);
             border-radius: 9px;
         }
 
         .toolbar-note {
             color: var(--muted);
-            font-size: 12px;
+            font-size: 16px;
         }
 
         .toolbar-actions {
@@ -72,43 +75,42 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-height: 38px;
-            padding: 9px 15px;
+            min-height: 42px;
+            padding: 9px 16px;
             border: 1px solid var(--border);
             border-radius: 6px;
-            background: var(--white);
+            background: #fff;
             color: var(--primary);
-            font-size: 12px;
+            font-size: 16px;
             font-weight: 700;
             text-decoration: none;
             cursor: pointer;
         }
 
         .toolbar-button.primary {
-            color: var(--white);
+            color: #fff;
             background: var(--primary);
             border-color: var(--primary);
         }
 
         .payslip {
+            display: block;
             width: 100%;
             max-width: 1000px;
             margin: 0 auto;
-            padding: 30px;
-            background: var(--white);
+            padding: 28px;
+            background: #fff;
             border: 1px solid var(--border);
             border-radius: 10px;
             box-shadow: 0 8px 30px rgba(20, 48, 60, .08);
             overflow-wrap: anywhere;
         }
 
-        /* Document header */
-
         .document-header {
             display: table;
             width: 100%;
             table-layout: fixed;
-            padding-bottom: 19px;
+            padding-bottom: 18px;
             border-bottom: 3px solid var(--primary);
         }
 
@@ -130,14 +132,14 @@
 
         .brand-mark {
             display: table-cell;
-            width: 39px;
-            height: 39px;
+            width: 42px;
+            height: 42px;
             vertical-align: middle;
             text-align: center;
             background: var(--primary);
-            color: var(--white);
+            color: #fff;
             border-radius: 8px;
-            font-size: 18px;
+            font-size: 20px;
             font-weight: 800;
         }
 
@@ -150,21 +152,20 @@
         .brand-name {
             margin: 0;
             color: var(--primary);
-            font-size: 14px;
+            font-size: 16px;
             font-weight: 800;
-            letter-spacing: .2px;
         }
 
         .brand-caption {
             margin-top: 2px;
             color: var(--muted);
-            font-size: 10px;
+            font-size: 14px;
         }
 
         .company-name {
-            margin: 0 0 5px;
+            margin: 0 0 6px;
             color: var(--primary);
-            font-size: 22px;
+            font-size: 24px;
             line-height: 1.25;
             font-weight: 800;
             overflow-wrap: break-word;
@@ -172,8 +173,8 @@
 
         .company-details {
             color: var(--muted);
-            font-size: 11px;
-            line-height: 1.65;
+            font-size: 16px;
+            line-height: 1.6;
             overflow-wrap: break-word;
         }
 
@@ -184,26 +185,26 @@
         }
 
         .eyebrow {
-            margin-bottom: 4px;
+            margin-bottom: 5px;
             color: var(--muted);
-            font-size: 10px;
+            font-size: 14px;
             font-weight: 800;
-            letter-spacing: 1px;
+            letter-spacing: .7px;
             text-transform: uppercase;
         }
 
         .document-label h1 {
-            margin: 0 0 7px;
+            margin: 0 0 8px;
             color: var(--primary);
-            font-size: 31px;
-            line-height: 1.1;
+            font-size: 32px;
+            line-height: 1.15;
             letter-spacing: 1px;
         }
 
         .payslip-number {
             margin-bottom: 9px;
             color: var(--text);
-            font-size: 11px;
+            font-size: 16px;
             font-weight: 700;
             overflow-wrap: anywhere;
         }
@@ -215,9 +216,9 @@
             border-radius: 20px;
             background: var(--soft);
             color: var(--primary);
-            font-size: 9px;
+            font-size: 14px;
             font-weight: 800;
-            letter-spacing: .6px;
+            letter-spacing: .4px;
             text-transform: uppercase;
         }
 
@@ -229,13 +230,11 @@
             color: var(--danger);
         }
 
-        /* Payroll overview */
-
         .summary-strip {
             display: table;
             width: 100%;
             table-layout: fixed;
-            margin: 17px 0;
+            margin: 16px 0;
             border-spacing: 5px 0;
         }
 
@@ -255,47 +254,43 @@
             display: block;
             margin-bottom: 5px;
             color: var(--muted);
-            font-size: 9px;
+            font-size: 14px;
             font-weight: 800;
-            letter-spacing: .5px;
+            letter-spacing: .3px;
             text-transform: uppercase;
         }
 
         .summary-value {
             display: block;
             color: var(--primary);
-            font-size: 12px;
+            font-size: 16px;
             font-weight: 800;
             overflow-wrap: break-word;
         }
 
-        /* Sections */
-
         .section {
-            margin-top: 19px;
+            margin-top: 20px;
         }
 
         .section-heading {
-            margin: 0 0 9px;
+            margin: 0 0 10px;
             padding-bottom: 7px;
             border-bottom: 1px solid var(--border);
             color: var(--primary);
-            font-size: 12px;
+            font-size: 16px;
             font-weight: 800;
-            letter-spacing: .5px;
+            letter-spacing: .3px;
             text-transform: uppercase;
         }
 
         .section-caption {
             float: right;
             color: var(--muted);
-            font-size: 9px;
+            font-size: 14px;
             font-weight: 400;
             letter-spacing: 0;
             text-transform: none;
         }
-
-        /* Employee information */
 
         .employee-grid,
         .payment-grid {
@@ -307,9 +302,9 @@
         .payment-field {
             display: inline-block;
             width: 50%;
-            padding: 7px 8px 7px 0;
+            padding: 8px 8px 8px 0;
             vertical-align: top;
-            font-size: 13px;
+            font-size: 16px;
             overflow-wrap: break-word;
         }
 
@@ -317,18 +312,16 @@
             display: block;
             margin-bottom: 3px;
             color: var(--muted);
-            font-size: 10px;
+            font-size: 14px;
         }
 
         .field-value {
             display: block;
             color: var(--text);
-            font-size: 12px;
+            font-size: 16px;
             font-weight: 700;
             overflow-wrap: break-word;
         }
-
-        /* Earnings and deductions */
 
         .tables-grid {
             display: table;
@@ -350,14 +343,14 @@
             table-layout: fixed;
             border-collapse: collapse;
             border: 1px solid var(--border);
-            font-size: 11px;
+            font-size: 16px;
         }
 
         .financial-table th {
-            padding: 9px 7px;
+            padding: 10px 7px;
             background: var(--primary);
-            color: var(--white);
-            font-size: 9px;
+            color: #fff;
+            font-size: 14px;
             font-weight: 800;
             text-align: left;
             vertical-align: middle;
@@ -377,12 +370,13 @@
         }
 
         .financial-table td {
-            padding: 8px 7px;
+            padding: 9px 7px;
             border-bottom: 1px solid #e9eff2;
             vertical-align: top;
-            line-height: 1.35;
+            line-height: 1.4;
             overflow-wrap: break-word;
             word-wrap: break-word;
+            font-size: 16px;
         }
 
         .financial-table tbody tr:nth-child(even) td {
@@ -390,10 +384,10 @@
         }
 
         .financial-table .amount {
-            white-space: nowrap;
-            overflow-wrap: normal;
-            word-wrap: normal;
-            font-size: 10px;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            font-size: 15px;
             font-variant-numeric: tabular-nums;
         }
 
@@ -411,17 +405,16 @@
             font-style: italic;
         }
 
-        /* Net pay */
-
         .net-pay-panel {
             display: table;
             width: 100%;
             table-layout: fixed;
-            margin-top: 17px;
+            margin-top: 18px;
             padding: 17px 19px;
             border-radius: 7px;
             background: var(--primary);
-            color: var(--white);
+            color: #fff;
+            break-inside: avoid;
         }
 
         .net-pay-copy,
@@ -431,16 +424,16 @@
         }
 
         .net-pay-label {
-            font-size: 14px;
+            font-size: 18px;
             font-weight: 800;
-            letter-spacing: .5px;
+            letter-spacing: .4px;
             text-transform: uppercase;
         }
 
         .net-pay-caption {
             margin-top: 5px;
             color: #d5e8ee;
-            font-size: 10px;
+            font-size: 14px;
         }
 
         .net-pay-amount-cell {
@@ -450,42 +443,39 @@
         }
 
         .net-pay-amount {
-            font-size: 25px;
+            font-size: 26px;
             font-weight: 800;
-            line-height: 1.2;
-            white-space: nowrap;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
             font-variant-numeric: tabular-nums;
         }
-
-        /* Payment information */
 
         .payment-field {
             border-bottom: 1px solid #edf1f3;
         }
 
-        /* Employer contributions */
-
         .employer-cost {
-            margin-top: 17px;
-            padding: 13px 14px;
+            margin-top: 18px;
+            padding: 14px;
             border: 1px solid var(--border);
             border-radius: 6px;
             background: #fbfcfd;
+            break-inside: avoid;
         }
 
         .employer-cost-heading {
             margin-bottom: 10px;
             color: var(--primary);
-            font-size: 11px;
+            font-size: 16px;
             font-weight: 800;
-            letter-spacing: .4px;
+            letter-spacing: .3px;
             text-transform: uppercase;
         }
 
         .employer-cost-note {
-            margin: -4px 0 9px;
+            margin: 0 0 10px;
             color: var(--muted);
-            font-size: 10px;
+            font-size: 14px;
         }
 
         .employer-cost-table {
@@ -497,7 +487,7 @@
 
         .employer-cost-table td {
             width: 33.333%;
-            padding: 7px 7px 7px 0;
+            padding: 8px 7px 8px 0;
             vertical-align: top;
             overflow-wrap: break-word;
         }
@@ -506,30 +496,29 @@
             display: block;
             margin-bottom: 4px;
             color: var(--muted);
-            font-size: 9px;
-            line-height: 1.35;
+            font-size: 14px;
+            line-height: 1.4;
             overflow-wrap: break-word;
         }
 
         .cost-value {
             display: block;
             color: var(--text);
-            font-size: 11px;
+            font-size: 16px;
             font-weight: 800;
-            white-space: nowrap;
+            overflow-wrap: anywhere;
+            font-variant-numeric: tabular-nums;
         }
-
-        /* Footer */
 
         .footer {
             display: table;
             width: 100%;
             table-layout: fixed;
-            margin-top: 21px;
+            margin-top: 22px;
             padding-top: 10px;
             border-top: 1px solid var(--border);
             color: var(--muted);
-            font-size: 9px;
+            font-size: 14px;
             line-height: 1.55;
         }
 
@@ -553,11 +542,9 @@
         .confidential-note {
             margin-top: 7px;
             color: var(--primary);
-            font-size: 9px;
+            font-size: 14px;
             font-weight: 700;
         }
-
-        /* Small-screen browser view */
 
         @media screen and (max-width: 650px) {
             body {
@@ -598,7 +585,7 @@
             }
 
             .document-label h1 {
-                font-size: 27px;
+                font-size: 28px;
             }
 
             .summary-strip,
@@ -672,288 +659,332 @@
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | A4 print and DomPDF layout
-        |--------------------------------------------------------------------------
-        | The 12mm page margin protects content from printer/PDF edge clipping.
-        | Inner padding is kept small so the payslip remains compact.
-        */
+        /* =====================================================
+           PRINT STYLES
+           Keep the payslip visible in browser print preview.
+        ===================================================== */
 
         @page {
             size: A4 portrait;
-            margin: 12mm;
+            margin: 10mm;
         }
 
         @media print {
             html,
             body {
+                display: block !important;
+                visibility: visible !important;
                 width: auto !important;
+                height: auto !important;
+                min-height: 0 !important;
                 margin: 0 !important;
                 padding: 0 !important;
-                background: #ffffff !important;
-                color: var(--text);
-                font-size: 10px;
-                line-height: 1.3;
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
+                overflow: visible !important;
+                background: #fff !important;
+                color: #111 !important;
+                font-size: 12pt !important;
+                line-height: 1.35 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
             }
 
+            body * {
+                visibility: visible !important;
+            }
+
+            .toolbar,
             .no-print,
-            .toolbar {
+            .toolbar-actions,
+            .toolbar-button {
                 display: none !important;
             }
 
             .payslip {
-                display: block;
+                display: block !important;
+                position: static !important;
+                visibility: visible !important;
                 width: 100% !important;
-                max-width: 100% !important;
+                max-width: none !important;
+                height: auto !important;
                 min-height: 0 !important;
-                margin: 0 auto !important;
-                padding: 2mm 1mm !important;
+                max-height: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                transform: none !important;
                 border: 0 !important;
                 border-radius: 0 !important;
                 box-shadow: none !important;
-                overflow: visible !important;
-                box-sizing: border-box !important;
+                background: #fff !important;
+                color: #111 !important;
+                font-size: 12pt !important;
             }
 
             .document-header {
-                padding-bottom: 8px;
+                display: table !important;
+                width: 100% !important;
+                padding-bottom: 10px !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .company-block,
+            .document-label {
+                display: table-cell !important;
+                vertical-align: top !important;
             }
 
             .company-block {
-                padding-right: 10px;
+                width: 62% !important;
+                padding-right: 10px !important;
             }
 
-            .brand-line {
-                margin-bottom: 7px;
+            .document-label {
+                width: 38% !important;
+                margin: 0 !important;
+                text-align: right !important;
             }
 
             .brand-mark {
-                width: 30px;
-                height: 30px;
-                font-size: 14px;
+                width: 34px !important;
+                height: 34px !important;
+                font-size: 16px !important;
             }
 
-            .brand-copy {
-                padding-left: 7px;
+            .brand-name,
+            .summary-value,
+            .field-value,
+            .cost-value {
+                font-size: 12pt !important;
             }
 
-            .brand-name {
-                font-size: 11px;
-            }
-
-            .brand-caption {
-                font-size: 8px;
+            .brand-caption,
+            .company-details,
+            .eyebrow,
+            .payslip-number,
+            .status,
+            .summary-label,
+            .field-label,
+            .section-caption,
+            .employer-cost-note,
+            .cost-label,
+            .footer,
+            .confidential-note {
+                font-size: 10pt !important;
             }
 
             .company-name {
-                font-size: 16px;
-            }
-
-            .company-details {
-                font-size: 8px;
-                line-height: 1.4;
-            }
-
-            .eyebrow {
-                font-size: 8px;
-                letter-spacing: .6px;
+                font-size: 18pt !important;
             }
 
             .document-label h1 {
-                font-size: 23px;
-            }
-
-            .payslip-number {
-                margin-bottom: 5px;
-                font-size: 9px;
-            }
-
-            .status {
-                padding: 3px 7px;
-                font-size: 8px;
+                font-size: 25pt !important;
             }
 
             .summary-strip {
-                margin: 9px 0;
-                border-spacing: 4px 0;
+                display: table !important;
+                width: 100% !important;
+                margin: 10px 0 !important;
+                border-spacing: 4px 0 !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
             }
 
             .summary-item {
-                padding: 7px;
-            }
-
-            .summary-label {
-                margin-bottom: 3px;
-                font-size: 7px;
-            }
-
-            .summary-value {
-                font-size: 9px;
+                display: table-cell !important;
+                width: 33.333% !important;
+                padding: 7px !important;
             }
 
             .section {
-                margin-top: 9px;
+                display: block !important;
+                margin-top: 12px !important;
+                visibility: visible !important;
             }
 
             .section-heading {
-                margin-bottom: 4px;
-                padding-bottom: 4px;
-                font-size: 9px;
+                font-size: 12pt !important;
+                margin-bottom: 6px !important;
+                padding-bottom: 5px !important;
             }
 
-            .section-caption {
-                font-size: 7px;
+            .employee-grid,
+            .payment-grid {
+                width: 100% !important;
+                font-size: 0 !important;
             }
 
             .employee-field,
             .payment-field {
-                padding: 3px 6px 3px 0;
-            }
-
-            .field-label {
-                margin-bottom: 2px;
-                font-size: 8px;
-            }
-
-            .field-value {
-                font-size: 9px;
+                display: inline-block !important;
+                width: 50% !important;
+                padding: 5px 6px 5px 0 !important;
+                font-size: 12pt !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
             }
 
             .tables-grid {
-                width: 100%;
-                border-spacing: 0;
+                display: table !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-spacing: 0 !important;
             }
 
             .table-column {
-                width: 50%;
-                padding: 0 3px;
+                display: table-cell !important;
+                width: 50% !important;
+                padding: 0 3px !important;
+                vertical-align: top !important;
             }
 
             .financial-table {
-                width: 100%;
-                font-size: 9px;
+                display: table !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+                font-size: 10pt !important;
             }
 
-            .financial-table th {
-                padding: 5px 5px;
-                font-size: 7px;
+            .financial-table thead {
+                display: table-header-group;
             }
 
-            .financial-table td {
-                padding: 4px 5px;
-                font-size: 8px;
-                line-height: 1.2;
-            }
-
-            .financial-table .amount {
-                font-size: 8px;
-            }
-
-            .financial-table .empty-row td {
-                padding: 7px 5px;
-            }
-
-            .net-pay-panel {
-                margin-top: 9px;
-                padding: 9px 11px;
-            }
-
-            .net-pay-label {
-                font-size: 11px;
-            }
-
-            .net-pay-caption {
-                margin-top: 3px;
-                font-size: 8px;
-            }
-
-            .net-pay-amount-cell {
-                padding-left: 5px;
-            }
-
-            .net-pay-amount {
-                font-size: 19px;
-            }
-
-            .employer-cost {
-                margin-top: 9px;
-                padding: 7px 9px;
-            }
-
-            .employer-cost-heading {
-                margin-bottom: 5px;
-                font-size: 8px;
-            }
-
-            .employer-cost-note {
-                margin-bottom: 5px;
-                font-size: 7px;
-            }
-
-            .employer-cost-table td {
-                padding: 3px 5px 3px 0;
-            }
-
-            .cost-label {
-                margin-bottom: 2px;
-                font-size: 7px;
-            }
-
-            .cost-value {
-                font-size: 8px;
-            }
-
-            .footer {
-                margin-top: 9px;
-                padding-top: 6px;
-                font-size: 7px;
-                line-height: 1.4;
-            }
-
-            .footer-note {
-                padding-right: 8px;
-            }
-
-            .confidential-note {
-                margin-top: 4px;
-                font-size: 7px;
-            }
-
-            /*
-             * Prevent common layout blocks from splitting across pages.
-             * The layout remains compact, but page margins are not removed.
-             */
-            .document-header,
-            .summary-strip,
-            .employee-grid,
-            .net-pay-panel,
-            .employer-cost,
-            .footer {
-                page-break-inside: avoid;
-                break-inside: avoid;
+            .financial-table tbody {
+                display: table-row-group;
             }
 
             .financial-table tr {
-                page-break-inside: avoid;
                 break-inside: avoid;
+                page-break-inside: avoid;
             }
 
-            table {
-                max-width: 100%;
+            .financial-table th {
+                padding: 6px 4px !important;
+                font-size: 9pt !important;
+                overflow-wrap: break-word !important;
             }
 
-            th,
-            td {
-                overflow-wrap: break-word;
+            .financial-table td {
+                padding: 5px 4px !important;
+                font-size: 10pt !important;
+                line-height: 1.3 !important;
+                overflow-wrap: anywhere !important;
+                word-wrap: break-word !important;
+            }
+
+            .financial-table .amount {
+                font-size: 9pt !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere !important;
+                word-wrap: break-word !important;
+            }
+
+            .net-pay-panel {
+                display: table !important;
+                width: 100% !important;
+                margin-top: 12px !important;
+                padding: 10px 12px !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+                background: var(--primary) !important;
+                color: #fff !important;
+            }
+
+            .net-pay-copy,
+            .net-pay-amount-cell {
+                display: table-cell !important;
+                vertical-align: middle !important;
+            }
+
+            .net-pay-amount-cell {
+                width: 55% !important;
+                padding-left: 6px !important;
+                text-align: right !important;
+            }
+
+            .net-pay-label {
+                font-size: 13pt !important;
+            }
+
+            .net-pay-caption {
+                font-size: 10pt !important;
+            }
+
+            .net-pay-amount {
+                font-size: 17pt !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere !important;
+            }
+
+            .employer-cost {
+                display: block !important;
+                margin-top: 12px !important;
+                padding: 9px !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .employer-cost-heading {
+                font-size: 11pt !important;
+            }
+
+            .employer-cost-table {
+                display: table !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+            }
+
+            .employer-cost-table tr {
+                display: table-row !important;
+            }
+
+            .employer-cost-table td {
+                display: table-cell !important;
+                width: 33.333% !important;
+                padding: 5px 4px 5px 0 !important;
+            }
+
+            .footer {
+                display: table !important;
+                width: 100% !important;
+                margin-top: 12px !important;
+                padding-top: 7px !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .footer-note,
+            .footer-generated {
+                display: table-cell !important;
+                vertical-align: bottom !important;
+            }
+
+            .footer-note {
+                width: 68% !important;
+                padding-right: 8px !important;
+            }
+
+            .footer-generated {
+                width: 32% !important;
+                margin: 0 !important;
+                text-align: right !important;
             }
 
             a {
-                color: inherit;
-                text-decoration: none;
+                color: inherit !important;
+                text-decoration: none !important;
             }
+
+            table {
+                max-width: 100% !important;
+            }
+
+            /*
+             * Do not apply break-inside: avoid to the entire payslip.
+             * That can push a large document off the printable page.
+             */
         }
     </style>
 </head>
@@ -1225,10 +1256,6 @@
         )
     );
 
-    /*
-     * Add Basic Salary only when the earnings list does not already
-     * contain a matching Basic Salary row.
-     */
     if ($basicSalary > 0) {
         $hasBasic = false;
 
@@ -1278,9 +1305,6 @@
     $earnings = $deduplicateRows($earnings);
     $deductions = $deduplicateRows($deductions);
 
-    /*
-     * Add statutory rows only if they are absent from the snapshot.
-     */
     $ensureDeductionRow = function ($label, $value) use (&$deductions) {
         if ($value <= 0) {
             return;
