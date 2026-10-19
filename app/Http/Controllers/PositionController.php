@@ -82,7 +82,7 @@ class PositionController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Status Filter
+        | Position Status Filter
         |--------------------------------------------------------------------------
         */
 
@@ -96,7 +96,7 @@ class PositionController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Ordering
+        | Ordering and Pagination
         |--------------------------------------------------------------------------
         */
 
@@ -203,7 +203,7 @@ class PositionController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Normalize Boolean Status
+        | Normalize Position Status
         |--------------------------------------------------------------------------
         */
 
@@ -246,6 +246,17 @@ class PositionController extends Controller
      */
     public function edit(Position $position): View
     {
+        /*
+        |--------------------------------------------------------------------------
+        | Companies
+        |--------------------------------------------------------------------------
+        |
+        | Include active companies. If the position's current company has
+        | since been deactivated, include it so the existing relationship
+        | remains available in the edit form.
+        |
+        */
+
         $companies = Company::query()
             ->active()
             ->orderBy('name')
@@ -254,17 +265,6 @@ class PositionController extends Controller
                 'name',
                 'trading_name',
             ]);
-
-        /*
-        |--------------------------------------------------------------------------
-        | Include Current Company
-        |--------------------------------------------------------------------------
-        |
-        | If the current company was deactivated after this position was
-        | created, keep it available in the edit form so the existing
-        | relationship can still be displayed.
-        |
-        */
 
         if (
             $position->company_id &&
@@ -280,22 +280,30 @@ class PositionController extends Controller
 
             if ($currentCompany) {
                 $companies->push($currentCompany);
+
                 $companies = $companies
                     ->sortBy('name')
                     ->values();
             }
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | Departments
+        |--------------------------------------------------------------------------
+        |
+        | The departments table uses the "status" column, not "is_active".
+        | Load active departments belonging to this position's company,
+        | while retaining its currently assigned department if inactive.
+        |
+        */
+
         $departments = Department::query()
+            ->where('company_id', $position->company_id)
             ->where(function ($query) use ($position) {
                 $query
-                    ->where('company_id', $position->company_id)
-                    ->where('is_active', true)
-                    ->orWhere(function ($query) use ($position) {
-                        $query
-                            ->where('company_id', $position->company_id)
-                            ->whereKey($position->department_id);
-                    });
+                    ->where('status', 'active')
+                    ->orWhere('id', $position->department_id);
             })
             ->orderBy('name')
             ->get([
@@ -303,7 +311,7 @@ class PositionController extends Controller
                 'company_id',
                 'name',
                 'code',
-                'is_active',
+                'status',
             ]);
 
         return view('positions.edit', compact(
@@ -324,7 +332,7 @@ class PositionController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Normalize Boolean Status
+        | Normalize Position Status
         |--------------------------------------------------------------------------
         */
 
@@ -359,8 +367,8 @@ class PositionController extends Controller
         | Prevent Deletion of Active Positions
         |--------------------------------------------------------------------------
         |
-        | Active positions should not be hard-deleted from the system.
-        | They should first be marked inactive to preserve HR history.
+        | Active positions cannot be hard-deleted. Mark them inactive first
+        | to preserve HR history and existing relationships.
         |
         */
 
