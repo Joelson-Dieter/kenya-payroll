@@ -148,7 +148,9 @@ class PayrollProcessingService
                 'processed_at' => now(),
                 'employee_count' => $totals['employee_count'],
                 'gross_pay' => $this->money($totals['gross_pay']),
-                'total_deductions' => $this->money($totals['total_deductions']),
+                'total_deductions' => $this->money(
+                    $totals['total_deductions']
+                ),
                 'net_pay' => $this->money($totals['net_pay']),
                 'employer_contributions' => $this->money(
                     $totals['employer_contributions']
@@ -269,15 +271,49 @@ class PayrollProcessingService
         );
 
         /*
-         * HELB and other deductions.
+         * HELB and other employee deductions.
+         *
+         * Employee payroll adjustments of type "deduction" are calculated
+         * separately and included in other_deductions and the detailed
+         * deduction snapshot saved on the payroll item.
          */
         $helb = $this->calculateHelb($employee);
 
         $loanDeductions = 0.00;
         $advanceDeductions = 0.00;
 
+        $deductionLines = $adjustmentTotals['deduction_lines'] ?? [];
+
+        if ($helb > 0) {
+            $deductionLines[] = [
+                'label' => 'HELB',
+                'amount' => $this->money($helb),
+            ];
+        }
+
+        if ($loanDeductions > 0) {
+            $deductionLines[] = [
+                'label' => 'Loan Deductions',
+                'amount' => $this->money($loanDeductions),
+            ];
+        }
+
+        if ($advanceDeductions > 0) {
+            $deductionLines[] = [
+                'label' => 'Advance Deductions',
+                'amount' => $this->money($advanceDeductions),
+            ];
+        }
+
+        $adjustmentDeductions = $this->money(
+            $adjustmentTotals['adjustment_deductions_total'] ?? 0
+        );
+
         $otherDeductions = $this->money(
-            $helb + $loanDeductions + $advanceDeductions
+            $helb
+            + $loanDeductions
+            + $advanceDeductions
+            + $adjustmentDeductions
         );
 
         /*
@@ -293,21 +329,15 @@ class PayrollProcessingService
 
         /*
         |--------------------------------------------------------------------------
-        | Taxable Pay — PAYE Correction
+        | Taxable Pay — PAYE Calculation
         |--------------------------------------------------------------------------
         |
-        | Calculate taxable pay before invoking PayeCalculationService.
-        |
-        | For the current Kenyan payroll configuration, the calculation
-        | deducts employee NSSF, SHIF, the employee Housing Levy and
-        | qualifying pension contributions before applying the PAYE bands.
-        |
-        | NSSF and qualifying pension deductions share the configured
-        | monthly pension-deduction limit.
-        |
-        | These amounts are deducted here for taxable-pay calculation only.
-        | The actual employee deductions are still included once in the
-        | normal net-pay calculation below.
+        | The calculation deducts employee NSSF, SHIF, employee Housing
+        | Levy and qualifying pension contributions before applying PAYE.
+        *
+        * Adjustment deductions such as SACCO are not subtracted from
+        * taxable pay here. They are accounted for in the net-pay
+        * calculation below.
         */
 
         $deductibleNssfAndPension = min(
@@ -356,8 +386,8 @@ class PayrollProcessingService
         /*
          * Total employee deductions.
          *
-         * These are actual deductions from gross pay. Do not subtract
-         * taxable-pay deductions a second time in this calculation.
+         * Each deduction is included once. Other adjustment deductions
+         * are already included in $otherDeductions.
          */
         $totalDeductions = $this->money(
             $paye
@@ -415,6 +445,11 @@ class PayrollProcessingService
             $calculationNotes[] = 'HELB deduction applied.';
         }
 
+        if ($adjustmentDeductions > 0) {
+            $calculationNotes[] =
+                'Employee payroll adjustment deductions applied.';
+        }
+
         if ($shif > 0) {
             $calculationNotes[] = 'SHIF contribution applied.';
         }
@@ -461,6 +496,13 @@ class PayrollProcessingService
                 'advance_deductions' => $advanceDeductions,
                 'pension_deductions' => $employeePension,
                 'other_deductions' => $otherDeductions,
+
+                /*
+                 * Detailed named deductions for payslip generation.
+                 * This requires the deductions JSON column migration.
+                 */
+                'deductions' => array_values($deductionLines),
+
                 'unpaid_leave_deduction' => $unpaidLeaveDeduction,
 
                 'total_deductions' => $totalDeductions,
@@ -1180,6 +1222,8 @@ class PayrollProcessingService
             'overtime_pay' => 0.00,
             'bonus' => 0.00,
             'commission' => 0.00,
+            'adjustment_deductions_total' => 0.00,
+            'deduction_lines' => [],
         ];
 
         foreach ($adjustments as $adjustment) {
@@ -1193,7 +1237,11 @@ class PayrollProcessingService
                 (string) ($master->adjustment_type ?? '')
             );
 
-            if (! in_array($adjustmentType, ['allowance', 'benefit'], true)) {
+            if (! in_array(
+                $adjustmentType,
+                ['allowance', 'benefit', 'deduction'],
+                true
+            )) {
                 continue;
             }
 
@@ -1205,24 +1253,20 @@ class PayrollProcessingService
             $employeeRate = $adjustment->getAttribute('rate');
             $defaultValue = $master->getAttribute('default_value');
 
-            $amount = 0.00;
+            if (in_array(
+                $calculationType,
+                ['percentage', 'percentage_of_basic'],
+                true
+            )) {
+                $rate = $employeeRate !== null
+                    ? (float) $employeeRate
+                    : (float) $defaultValue;
 
-            switch ($calculationType) {
-                case 'percentage':
-                case 'percentage_of_basic':
-                    $rate = $employeeRate !== null
-                        ? (float) $employeeRate
-                        : (float) $defaultValue;
-
-                    $amount = $basicSalary * ($rate / 100);
-                    break;
-
-                case 'fixed':
-                default:
-                    $amount = $employeeAmount !== null
-                        ? (float) $employeeAmount
-                        : (float) $defaultValue;
-                    break;
+                $amount = $basicSalary * ($rate / 100);
+            } else {
+                $amount = $employeeAmount !== null
+                    ? (float) $employeeAmount
+                    : (float) $defaultValue;
             }
 
             $minimum = $master->getAttribute('minimum_value');
@@ -1243,11 +1287,35 @@ class PayrollProcessingService
                 continue;
             }
 
+            $name = trim((string) $master->getAttribute('name'));
+            $code = trim((string) $master->getAttribute('code'));
+
+            $label = $name !== ''
+                ? $name
+                : ($code !== '' ? $code : 'Payroll Adjustment');
+
+            /*
+             * Keep deductions separate from gross earnings.
+             */
+            if ($adjustmentType === 'deduction') {
+                $totals['adjustment_deductions_total'] += $amount;
+
+                $totals['deduction_lines'][] = [
+                    'label' => $label,
+                    'amount' => $amount,
+                ];
+
+                continue;
+            }
+
+            /*
+             * Preserve the existing earning classification.
+             */
             $identifier = strtolower(
                 implode(' ', array_filter([
-                    $master->getAttribute('code'),
-                    $master->getAttribute('name'),
-                    $master->getAttribute('adjustment_type'),
+                    $code,
+                    $name,
+                    $adjustmentType,
                 ]))
             );
 
@@ -1282,8 +1350,16 @@ class PayrollProcessingService
             $totals['other_allowances'] += $amount;
         }
 
-        foreach ($totals as $key => $value) {
-            $totals[$key] = $this->money($value);
+        foreach ([
+            'housing_allowance',
+            'transport_allowance',
+            'other_allowances',
+            'overtime_pay',
+            'bonus',
+            'commission',
+            'adjustment_deductions_total',
+        ] as $key) {
+            $totals[$key] = $this->money($totals[$key]);
         }
 
         return $totals;

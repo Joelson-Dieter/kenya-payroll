@@ -101,11 +101,6 @@ class PayslipGenerationService
             ]);
         }
 
-        /*
-         * The payroll run and payroll item identify the payslip.
-         * The employee fallback supports older payslips created before
-         * payroll_run_item_id was populated.
-         */
         $payslip = Payslip::query()
             ->where('payroll_run_id', $payrollRun->id)
             ->where('payroll_run_item_id', $item->id)
@@ -160,11 +155,6 @@ class PayslipGenerationService
         $earnings = $this->buildEarnings($item);
         $deductions = $this->buildDeductions($item);
 
-        /*
-         * Use the payroll item's posted gross amount where available.
-         * The earnings snapshot is built separately so gross pay itself
-         * is never accidentally displayed as another earning line.
-         */
         $grossPay = $this->money(
             $item->gross_pay ?? $this->sumLines($earnings)
         );
@@ -175,11 +165,6 @@ class PayslipGenerationService
                 : ($item->total_deductions ?? 0)
         );
 
-        /*
-         * Derive net pay from the displayed gross and unique deduction
-         * lines. This prevents the payslip totals from disagreeing with
-         * the components shown on the payslip.
-         */
         $netPay = $this->money($grossPay - $totalDeductions);
 
         $employerNssf = $this->money($item->employer_nssf);
@@ -200,17 +185,10 @@ class PayslipGenerationService
             $item->total_employer_contributions
         );
 
-        /*
-         * Use the component sum when the stored total is missing or zero.
-         */
         $totalEmployerContributions = $storedEmployerContributions > 0
             ? $storedEmployerContributions
             : $calculatedEmployerContributions;
 
-        /*
-         * total_payroll_cost is the payslip snapshot field. Do not write
-         * only total_employment_cost, which can leave payroll cost at zero.
-         */
         $totalPayrollCost = $this->money(
             $grossPay + $totalEmployerContributions
         );
@@ -241,6 +219,15 @@ class PayslipGenerationService
             $this->value($item, 'payment_reference'),
             $metadata['payment_reference'] ?? null,
         ]);
+
+        /*
+         * Keep the existing payroll item values and expose the deduction
+         * lines, including Welfare Contribution, in the payslip snapshot.
+         */
+        $welfareContribution = $this->findDeductionAmount(
+            $deductions,
+            ['welfare contribution', 'welfare', 'welfare deduction']
+        );
 
         return [
             'payroll_run_id' => $payrollRun->id,
@@ -284,15 +271,9 @@ class PayslipGenerationService
             'period_end' => $period->end_date,
             'pay_date' => $period->pay_date ?? $period->end_date,
 
-            'days_in_period' => $this->money(
-                $item->days_in_period ?? 0
-            ),
-            'days_worked' => $this->money(
-                $item->days_worked ?? 0
-            ),
-            'days_absent' => $this->money(
-                $item->days_absent ?? 0
-            ),
+            'days_in_period' => $this->money($item->days_in_period ?? 0),
+            'days_worked' => $this->money($item->days_worked ?? 0),
+            'days_absent' => $this->money($item->days_absent ?? 0),
 
             'basic_salary' => $this->money($item->basic_salary),
             'housing_allowance' => $this->money($item->housing_allowance),
@@ -303,10 +284,6 @@ class PayslipGenerationService
             'commission' => $this->money($item->commission),
             'gross_pay' => $grossPay,
 
-            /*
-             * Store the normalized line snapshots when these columns
-             * are cast as arrays on the Payslip model.
-             */
             'earnings' => $earnings,
 
             'taxable_pay' => $this->money($item->taxable_pay),
@@ -326,6 +303,10 @@ class PayslipGenerationService
                 $item->unpaid_leave_deduction
             ),
 
+            /*
+             * Welfare is represented in the deductions array rather than
+             * writing to a new database column that may not exist.
+             */
             'deductions' => $deductions,
             'total_deductions' => $totalDeductions,
             'net_pay' => $netPay,
@@ -335,7 +316,6 @@ class PayslipGenerationService
             'employer_pension' => $employerPension,
             'other_employer_contributions' => $otherEmployerContributions,
             'total_employer_contributions' => $totalEmployerContributions,
-
             'total_payroll_cost' => $totalPayrollCost,
 
             'payment_method' => $paymentMethod,
@@ -373,20 +353,10 @@ class PayslipGenerationService
             }
         }
 
-        /*
-         * Preserve additional earning components from a payroll item's
-         * JSON snapshot, but remove exact label-and-amount duplicates.
-         */
-        $customLines = $this->arrayValue($item->earnings);
-
-        foreach ($customLines as $line) {
+        foreach ($this->arrayValue($item->earnings) as $line) {
             $normalized = $this->normalizeLine($line);
 
-            if (! $normalized) {
-                continue;
-            }
-
-            if ($this->isGrossPayLabel($normalized['label'])) {
+            if (! $normalized || $this->isGrossPayLabel($normalized['label'])) {
                 continue;
             }
 
@@ -397,7 +367,7 @@ class PayslipGenerationService
     }
 
     /**
-     * Build deductions from statutory and other payroll components.
+     * Build deductions from payroll fields and salary adjustment snapshots.
      */
     protected function buildDeductions(PayrollRunItem $item): array
     {
@@ -418,20 +388,31 @@ class PayslipGenerationService
         foreach ($scalarLines as $label => $field) {
             $amount = $this->money($item->getAttribute($field));
 
-            if ($amount > 0) {
-                $lines[] = [
-                    'label' => $label,
-                    'amount' => $amount,
-                ];
+            if ($amount <= 0) {
+                continue;
             }
+
+            /*
+             * If a detailed adjustment line already exists, do not also
+             * display its amount under the generic Other Deductions label.
+             */
+            if (
+                $field === 'other_deductions'
+                && $this->hasDetailedOtherDeductionLines($item)
+            ) {
+                continue;
+            }
+
+            $lines[] = [
+                'label' => $label,
+                'amount' => $amount,
+            ];
         }
 
-        $customLines = $this->arrayValue($item->deductions);
-
-        foreach ($customLines as $line) {
+        foreach ($this->arrayValue($item->deductions) as $line) {
             $normalized = $this->normalizeLine($line);
 
-            if (! $normalized) {
+            if (!$normalized) {
                 continue;
             }
 
@@ -439,6 +420,59 @@ class PayslipGenerationService
         }
 
         return $this->uniqueLines($lines);
+    }
+
+    /**
+     * Check whether the payroll item already contains detailed deduction
+     * lines, such as Welfare Contribution, in its JSON snapshot.
+     */
+    protected function hasDetailedOtherDeductionLines(
+        PayrollRunItem $item
+    ): bool {
+        foreach ($this->arrayValue($item->deductions) as $line) {
+            $normalized = $this->normalizeLine($line);
+
+            if (!$normalized) {
+                continue;
+            }
+
+            if (!in_array(
+                mb_strtolower($normalized['label']),
+                [
+                    'paye',
+                    'nssf',
+                    'shif',
+                    'housing levy',
+                    'loan deductions',
+                    'advance deductions',
+                    'pension',
+                    'unpaid leave',
+                ],
+                true
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Find a deduction by its displayed label.
+     */
+    protected function findDeductionAmount(
+        array $deductions,
+        array $labels
+    ): float {
+        foreach ($deductions as $line) {
+            $label = mb_strtolower(trim((string) ($line['label'] ?? '')));
+
+            if (in_array($label, $labels, true)) {
+                return $this->money($line['amount'] ?? 0);
+            }
+        }
+
+        return 0.00;
     }
 
     /**
@@ -450,7 +484,7 @@ class PayslipGenerationService
             $line = (array) $line;
         }
 
-        if (! is_array($line)) {
+        if (!is_array($line)) {
             return null;
         }
 
@@ -468,7 +502,7 @@ class PayslipGenerationService
             ?? $line['calculated_amount']
             ?? null;
 
-        if ($label === null || ! is_numeric($amount)) {
+        if ($label === null || !is_numeric($amount)) {
             return null;
         }
 
@@ -479,7 +513,7 @@ class PayslipGenerationService
         }
 
         return [
-            'label' => trim((string) $label),
+            'label' => trim($label),
             'amount' => $amount,
         ];
     }
@@ -495,7 +529,7 @@ class PayslipGenerationService
         foreach ($lines as $line) {
             $normalized = $this->normalizeLine($line);
 
-            if (! $normalized) {
+            if (!$normalized) {
                 continue;
             }
 
@@ -516,9 +550,7 @@ class PayslipGenerationService
 
     protected function isGrossPayLabel(string $label): bool
     {
-        $normalized = mb_strtolower(trim($label));
-
-        return in_array($normalized, [
+        return in_array(mb_strtolower(trim($label)), [
             'gross',
             'gross pay',
             'total gross',
@@ -528,19 +560,12 @@ class PayslipGenerationService
 
     protected function sumLines(array $lines): float
     {
-        return $this->money(
-            array_sum(
-                array_map(
-                    fn (array $line) => (float) $line['amount'],
-                    $lines
-                )
-            )
-        );
+        return $this->money(array_sum(array_map(
+            fn (array $line) => (float) $line['amount'],
+            $lines
+        )));
     }
 
-    /**
-     * Resolve the employee's display name.
-     */
     protected function employeeName(
         Employee $employee,
         PayrollRunItem $item
@@ -563,10 +588,6 @@ class PayslipGenerationService
             ]);
     }
 
-    /**
-     * Resolve department and job title from the payroll snapshot first,
-     * then from employee attributes or supported relationships.
-     */
     protected function employeeDetail(
         Employee $employee,
         PayrollRunItem $item,
@@ -640,9 +661,6 @@ class PayslipGenerationService
         return $string !== '' ? $string : null;
     }
 
-    /**
-     * Generate a stable payslip number, reusing the existing number.
-     */
     protected function generatePayslipNumber(
         PayrollRun $payrollRun,
         Employee $employee,
@@ -650,7 +668,7 @@ class PayslipGenerationService
     ): string {
         $existing = $existingPayslip;
 
-        if (! $existing) {
+        if (!$existing) {
             $existing = Payslip::query()
                 ->where('payroll_run_id', $payrollRun->id)
                 ->where('employee_id', $employee->id)
@@ -667,7 +685,7 @@ class PayslipGenerationService
             $company = $payrollRun->company;
         }
 
-        if (! $company) {
+        if (!$company) {
             $company = Company::query()
                 ->where('is_active', true)
                 ->latest('id')
@@ -688,7 +706,7 @@ class PayslipGenerationService
             (string) $payrollRun->run_number
         );
 
-        if (! $runNumber) {
+        if (!$runNumber) {
             $runNumber = str_pad(
                 (string) $payrollRun->id,
                 6,
@@ -700,12 +718,10 @@ class PayslipGenerationService
         $employeeNumber = preg_replace(
             '/[^A-Za-z0-9-]/',
             '',
-            (string) (
-                $employee->employee_number ?? $employee->id
-            )
+            (string) ($employee->employee_number ?? $employee->id)
         );
 
-        if (! $employeeNumber) {
+        if (!$employeeNumber) {
             $employeeNumber = str_pad(
                 (string) $employee->id,
                 6,
@@ -717,14 +733,11 @@ class PayslipGenerationService
         return $prefix . '-' . $runNumber . '-' . $employeeNumber;
     }
 
-    /**
-     * Validate that the payroll run can generate payslips.
-     */
     protected function validatePayrollRun(PayrollRun $payrollRun): void
     {
         $payrollRun->loadMissing('payrollPeriod');
 
-        if (! $payrollRun->payrollPeriod) {
+        if (!$payrollRun->payrollPeriod) {
             throw ValidationException::withMessages([
                 'payroll_run' =>
                     'The payroll run is not linked to a payroll period.',
@@ -742,7 +755,7 @@ class PayslipGenerationService
             ->where('payroll_run_id', $payrollRun->id)
             ->exists();
 
-        if (! $hasItems) {
+        if (!$hasItems) {
             throw ValidationException::withMessages([
                 'payroll_run' =>
                     'The posted payroll run does not contain any payroll items.',

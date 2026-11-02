@@ -10,16 +10,10 @@ use InvalidArgumentException;
 class NssfCalculationService
 {
     /**
-     * Calculate NSSF contributions using the applicable rate
-     * for the supplied payroll date.
+     * Calculate employee and employer NSSF contributions.
      *
-     * The NSSF rate is selected from the configured
-     * NssfRate records based on:
-     *
-     * - active status
-     * - effective_from
-     * - effective_to
-     * - newest applicable configuration
+     * The applicable configuration is selected using its active status
+     * and effective dates.
      *
      * @param float|int|string $pensionableEarnings
      * @param Carbon|string|null $payrollDate
@@ -30,44 +24,39 @@ class NssfCalculationService
         Carbon|string|null $payrollDate = null
     ): array {
         $date = $this->resolveDate($payrollDate);
-
         $earnings = $this->normalizeEarnings($pensionableEarnings);
-
         $rate = $this->getApplicableRate($date);
 
         $calculation = $rate->calculateContributions($earnings);
 
-        return array_merge(
-            $calculation,
-            [
-                'nssf_rate_id' => $rate->id,
-                'nssf_rate_name' => $rate->name,
-                'effective_from' => $rate->effective_from?->toDateString(),
-                'effective_to' => $rate->effective_to?->toDateString(),
+        return array_merge($calculation, [
+            'nssf_rate_id' => $rate->id,
+            'nssf_rate_name' => $rate->name,
+            'effective_from' => $rate->effective_from?->toDateString(),
+            'effective_to' => $rate->effective_to?->toDateString(),
 
-                'lower_earnings_limit' => $this->nullableFloat(
-                    $rate->lower_earnings_limit
-                ),
+            'lower_earnings_limit' => $this->nullableFloat(
+                $rate->lower_earnings_limit
+            ),
 
-                'upper_earnings_limit' => $this->nullableFloat(
-                    $rate->upper_earnings_limit
-                ),
+            'upper_earnings_limit' => $this->nullableFloat(
+                $rate->upper_earnings_limit
+            ),
 
-                'employee_max_contribution' => $this->nullableFloat(
-                    $rate->employee_max_contribution
-                ),
+            'employee_max_contribution' => $this->nullableFloat(
+                $rate->employee_max_contribution
+            ),
 
-                'employer_max_contribution' => $this->nullableFloat(
-                    $rate->employer_max_contribution
-                ),
+            'employer_max_contribution' => $this->nullableFloat(
+                $rate->employer_max_contribution
+            ),
 
-                'calculation_date' => $date->toDateString(),
-            ]
-        );
+            'calculation_date' => $date->toDateString(),
+        ]);
     }
 
     /**
-     * Calculate only the employee NSSF contribution.
+     * Calculate only the employee contribution.
      *
      * @param float|int|string $pensionableEarnings
      * @param Carbon|string|null $payrollDate
@@ -77,16 +66,14 @@ class NssfCalculationService
         Carbon|string|null $payrollDate = null
     ): float {
         $date = $this->resolveDate($payrollDate);
-
         $earnings = $this->normalizeEarnings($pensionableEarnings);
-
         $rate = $this->getApplicableRate($date);
 
-        return $rate->calculateEmployeeContribution($earnings);
+        return (float) $rate->calculateEmployeeContribution($earnings);
     }
 
     /**
-     * Calculate only the employer NSSF contribution.
+     * Calculate only the employer contribution.
      *
      * @param float|int|string $pensionableEarnings
      * @param Carbon|string|null $payrollDate
@@ -96,22 +83,18 @@ class NssfCalculationService
         Carbon|string|null $payrollDate = null
     ): float {
         $date = $this->resolveDate($payrollDate);
-
         $earnings = $this->normalizeEarnings($pensionableEarnings);
-
         $rate = $this->getApplicableRate($date);
 
-        return $rate->calculateEmployerContribution($earnings);
+        return (float) $rate->calculateEmployerContribution($earnings);
     }
 
     /**
-     * Calculate NSSF using a specific NSSF rate configuration.
-     *
-     * This is useful when payroll processing has already resolved
-     * the exact statutory configuration that should be used.
+     * Calculate using an explicitly selected NSSF rate configuration.
      *
      * @param NssfRate $rate
      * @param float|int|string $pensionableEarnings
+     * @return array<string, mixed>
      */
     public function calculateUsingRate(
         NssfRate $rate,
@@ -121,41 +104,38 @@ class NssfCalculationService
 
         if (! $rate->isActive()) {
             throw new InvalidArgumentException(
-                'The selected NSSF rate configuration is inactive.'
+                'Cannot calculate NSSF using an inactive rate configuration.'
             );
         }
 
         $calculation = $rate->calculateContributions($earnings);
 
-        return array_merge(
-            $calculation,
-            [
-                'nssf_rate_id' => $rate->id,
-                'nssf_rate_name' => $rate->name,
-                'effective_from' => $rate->effective_from?->toDateString(),
-                'effective_to' => $rate->effective_to?->toDateString(),
+        return array_merge($calculation, [
+            'nssf_rate_id' => $rate->id,
+            'nssf_rate_name' => $rate->name,
+            'effective_from' => $rate->effective_from?->toDateString(),
+            'effective_to' => $rate->effective_to?->toDateString(),
 
-                'lower_earnings_limit' => $this->nullableFloat(
-                    $rate->lower_earnings_limit
-                ),
+            'lower_earnings_limit' => $this->nullableFloat(
+                $rate->lower_earnings_limit
+            ),
 
-                'upper_earnings_limit' => $this->nullableFloat(
-                    $rate->upper_earnings_limit
-                ),
+            'upper_earnings_limit' => $this->nullableFloat(
+                $rate->upper_earnings_limit
+            ),
 
-                'employee_max_contribution' => $this->nullableFloat(
-                    $rate->employee_max_contribution
-                ),
+            'employee_max_contribution' => $this->nullableFloat(
+                $rate->employee_max_contribution
+            ),
 
-                'employer_max_contribution' => $this->nullableFloat(
-                    $rate->employer_max_contribution
-                ),
-            ]
-        );
+            'employer_max_contribution' => $this->nullableFloat(
+                $rate->employer_max_contribution
+            ),
+        ]);
     }
 
     /**
-     * Resolve the NSSF configuration applicable on a date.
+     * Find the active NSSF rate applicable on a payroll date.
      *
      * @throws ModelNotFoundException
      */
@@ -169,10 +149,12 @@ class NssfCalculationService
             ->latestFirst()
             ->first();
 
-        if (! $rate) {
-            throw (new ModelNotFoundException())->setModel(
-                NssfRate::class,
-                []
+        if ($rate === null) {
+            throw new ModelNotFoundException(
+                'No active NSSF rate configuration was found for payroll date '
+                . $date->toDateString()
+                . '. Check the effective dates and active status in nssf_rates, '
+                . 'and run the NSSF rate seeder if the table is empty.'
             );
         }
 
@@ -180,8 +162,7 @@ class NssfCalculationService
     }
 
     /**
-     * Check whether an applicable NSSF configuration exists
-     * for the supplied date.
+     * Determine whether an applicable rate exists.
      */
     public function hasApplicableRate(
         Carbon|string|null $payrollDate = null
@@ -194,7 +175,7 @@ class NssfCalculationService
     }
 
     /**
-     * Return the applicable rate without throwing an exception.
+     * Find an applicable rate without throwing an exception.
      */
     public function findApplicableRate(
         Carbon|string|null $payrollDate = null
@@ -208,12 +189,11 @@ class NssfCalculationService
     }
 
     /**
-     * Return a concise calculation summary.
-     *
-     * Useful for payroll processing, payslips and reports.
+     * Return a concise NSSF calculation summary.
      *
      * @param float|int|string $pensionableEarnings
      * @param Carbon|string|null $payrollDate
+     * @return array<string, mixed>
      */
     public function summary(
         float|int|string $pensionableEarnings,
@@ -226,31 +206,19 @@ class NssfCalculationService
 
         return [
             'pensionable_earnings' => $calculation['pensionable_earnings'],
-
-            'employee_contribution' => $calculation[
-                'employee_contribution'
-            ],
-
-            'employer_contribution' => $calculation[
-                'employer_contribution'
-            ],
-
-            'total_contribution' => $calculation[
-                'total_contribution'
-            ],
-
+            'employee_contribution' => $calculation['employee_contribution'],
+            'employer_contribution' => $calculation['employer_contribution'],
+            'total_contribution' => $calculation['total_contribution'],
             'employee_rate' => $calculation['employee_rate'],
             'employer_rate' => $calculation['employer_rate'],
-
             'nssf_rate_id' => $calculation['nssf_rate_id'],
             'nssf_rate_name' => $calculation['nssf_rate_name'],
-
             'calculation_date' => $calculation['calculation_date'],
         ];
     }
 
     /**
-     * Resolve a calculation date.
+     * Resolve the date used for the calculation.
      */
     protected function resolveDate(
         Carbon|string|null $date
@@ -267,16 +235,14 @@ class NssfCalculationService
     }
 
     /**
-     * Normalize pensionable earnings.
-     *
-     * Negative pensionable earnings are never allowed.
+     * Validate and normalize pensionable earnings.
      */
     protected function normalizeEarnings(
         float|int|string $pensionableEarnings
     ): float {
         if (! is_numeric($pensionableEarnings)) {
             throw new InvalidArgumentException(
-                'Pensionable earnings must be a numeric value.'
+                'Pensionable earnings must be numeric.'
             );
         }
 
@@ -288,7 +254,13 @@ class NssfCalculationService
             );
         }
 
-        return round(max(0, $earnings), 2);
+        if ($earnings < 0) {
+            throw new InvalidArgumentException(
+                'Pensionable earnings cannot be negative.'
+            );
+        }
+
+        return round($earnings, 2);
     }
 
     /**
@@ -297,10 +269,6 @@ class NssfCalculationService
     protected function nullableFloat(
         float|int|string|null $value
     ): ?float {
-        if ($value === null) {
-            return null;
-        }
-
-        return (float) $value;
+        return $value === null ? null : (float) $value;
     }
 }

@@ -296,35 +296,49 @@
 
                         <div class="kp-form-grid">
 
-                            {{-- Department Head --}}
-                            <div class="kp-field">
+                           
+{{-- Department Head --}}
+<div class="kp-field">
 
-                                <label for="department_head_id">
-                                    Department Head
-                                </label>
+    <label for="department_head_id">
+        Department Head
+    </label>
 
-                                <select
-                                    id="department_head_id"
-                                    name="department_head_id"
-                                >
+    <select
+        id="department_head_id"
+        name="department_head_id"
+    >
+        <option value="">Not assigned</option>
 
-                                    <option value="">
-                                        Not assigned
-                                    </option>
+        @foreach ($employees as $employee)
 
-                                </select>
+            <option
+                value="{{ $employee->id }}"
+                data-company="{{ $employee->company_id }}"
+                @selected(
+                    (string) old('department_head_id') === (string) $employee->id
+                )
+            >
+                {{ trim($employee->first_name . ' ' . $employee->middle_name . ' ' . $employee->last_name) }}
+                — {{ $employee->employee_number }}
+            </option>
 
-                                <div class="kp-field-help">
-                                    Department heads will be selectable after the Employees module is built.
-                                </div>
+        @endforeach
 
-                                @error('department_head_id')
-                                    <div class="kp-field-error">
-                                        {{ $message }}
-                                    </div>
-                                @enderror
+    </select>
 
-                            </div>
+    <div class="kp-field-help">
+        Select an active employee from the selected company.
+    </div>
+
+    @error('department_head_id')
+        <div class="kp-field-error">
+            {{ $message }}
+        </div>
+    @enderror
+
+</div>
+
 
 
                             {{-- Status --}}

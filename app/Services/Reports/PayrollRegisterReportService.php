@@ -11,10 +11,7 @@ use Illuminate\Support\Collection;
 class PayrollRegisterReportService
 {
     /**
-     * Build the payroll register report.
-     *
-     * The report reads the already-processed PayrollRunItem snapshots.
-     * No payroll calculations are performed here.
+     * Build the payroll register report from processed payroll snapshots.
      */
     public function generate(array $filters = []): array
     {
@@ -51,15 +48,17 @@ class PayrollRegisterReportService
             )
             ->when(
                 $employeeId,
-                fn (Builder $query) => $query->where(function (Builder $employeeQuery) use ($employeeId) {
-                    $employeeQuery
-                        ->where('employee_id', $employeeId)
-                        ->orWhereHas(
-                            'employeeAssignment',
-                            fn (Builder $assignmentQuery) => $assignmentQuery
-                                ->where('employee_id', $employeeId)
-                        );
-                })
+                fn (Builder $query) => $query->where(
+                    function (Builder $employeeQuery) use ($employeeId) {
+                        $employeeQuery
+                            ->where('employee_id', $employeeId)
+                            ->orWhereHas(
+                                'employeeAssignment',
+                                fn (Builder $assignmentQuery) => $assignmentQuery
+                                    ->where('employee_id', $employeeId)
+                            );
+                    }
+                )
             )
             ->when(
                 $status,
@@ -69,9 +68,9 @@ class PayrollRegisterReportService
             ->orderBy('employee_name')
             ->get();
 
-        $rows = $items->map(function (PayrollRunItem $item) {
-            return $this->formatRow($item);
-        });
+        $rows = $items->map(
+            fn (PayrollRunItem $item) => $this->formatRow($item)
+        );
 
         return [
             'period' => $period,
@@ -88,10 +87,7 @@ class PayrollRegisterReportService
     }
 
     /**
-     * Get payroll runs relevant to the report.
-     *
-     * Posted/approved/processed runs are preferred. Draft or failed
-     * runs are excluded from the register.
+     * Get payroll runs eligible for reporting.
      */
     protected function getPayrollRuns(?int $payrollPeriodId): Collection
     {
@@ -124,6 +120,44 @@ class PayrollRegisterReportService
 
         $department = $this->resolveDepartment($item);
 
+        $welfareContribution = $this->money(
+            $this->findNamedAmount(
+                $deductions,
+                [
+                    'welfare contribution',
+                    'welfare deduction',
+                    'welfare',
+                ]
+            )
+            ?? $this->findNamedAmount(
+                $metadata,
+                [
+                    'welfare contribution',
+                    'welfare deduction',
+                    'welfare',
+                ]
+            )
+            ?? 0
+        );
+
+        $otherDeductions = $this->money(
+            $item->other_deductions
+            ?? $this->jsonAmount($deductions, [
+                'other',
+                'other_deductions',
+            ])
+        );
+
+        /*
+         * If welfare is already included in the stored Other Deductions
+         * total, subtract it from that display category to prevent it
+         * being counted twice in the register.
+         */
+        $otherDeductions = max(
+            0,
+            $this->money($otherDeductions - $welfareContribution)
+        );
+
         return [
             'id' => $item->id,
 
@@ -142,7 +176,6 @@ class PayrollRegisterReportService
                 ?: '—',
 
             'department_id' => $department['id'],
-
             'department_name' => $department['name'],
 
             'days_worked' => $item->days_worked
@@ -162,27 +195,20 @@ class PayrollRegisterReportService
 
             'overtime' => $this->money(
                 $item->overtime
-                ?? $this->jsonAmount($earnings, [
-                    'overtime',
-                ])
+                ?? $this->jsonAmount($earnings, ['overtime'])
             ),
 
             'bonus' => $this->money(
                 $item->bonus
-                ?? $this->jsonAmount($earnings, [
-                    'bonus',
-                ])
+                ?? $this->jsonAmount($earnings, ['bonus'])
             ),
 
             'commission' => $this->money(
                 $item->commission
-                ?? $this->jsonAmount($earnings, [
-                    'commission',
-                ])
+                ?? $this->jsonAmount($earnings, ['commission'])
             ),
 
             'gross_pay' => $this->money($item->gross_pay),
-
             'taxable_pay' => $this->money($item->taxable_pay),
 
             'paye' => $this->money(
@@ -213,7 +239,6 @@ class PayrollRegisterReportService
 
             'nita' => $this->money(
                 $item->nita
-                ?? $this->nita_levy
                 ?? $this->jsonAmount($metadata, [
                     'nita',
                     'nita_levy',
@@ -264,15 +289,13 @@ class PayrollRegisterReportService
                 ])
             ),
 
-            'other_deductions' => $this->money(
-                $item->other_deductions
-                ?? $this->jsonAmount($deductions, [
-                    'other',
-                    'other_deductions',
-                ])
-            ),
+            'welfare_contribution' => $welfareContribution,
 
-            'total_deductions' => $this->money($item->total_deductions),
+            'other_deductions' => $otherDeductions,
+
+            'total_deductions' => $this->money(
+                $item->total_deductions
+            ),
 
             'net_pay' => $this->money($item->net_pay),
 
@@ -311,9 +334,7 @@ class PayrollRegisterReportService
             ),
 
             'currency' => $item->currency ?? 'KES',
-
             'status' => $item->status,
-
             'notes' => $item->notes,
         ];
     }
@@ -325,7 +346,9 @@ class PayrollRegisterReportService
     {
         $sum = function (string $field) use ($rows): float {
             return round(
-                $rows->sum(fn (array $row) => (float) ($row[$field] ?? 0)),
+                $rows->sum(
+                    fn (array $row) => (float) ($row[$field] ?? 0)
+                ),
                 2
             );
         };
@@ -351,6 +374,7 @@ class PayrollRegisterReportService
             'helb' => $sum('helb'),
             'loan' => $sum('loan'),
             'advance' => $sum('advance'),
+            'welfare_contribution' => $sum('welfare_contribution'),
             'other_deductions' => $sum('other_deductions'),
 
             'total_deductions' => $sum('total_deductions'),
@@ -367,8 +391,47 @@ class PayrollRegisterReportService
     }
 
     /**
-     * Resolve department information without depending on one exact
-     * relationship implementation.
+     * Find an amount by matching a deduction name in a JSON snapshot.
+     */
+    protected function findNamedAmount(
+        array $data,
+        array $names
+    ): ?float {
+        foreach ($data as $key => $value) {
+            if (is_array($value) || is_object($value)) {
+                $line = (array) $value;
+
+                $label = mb_strtolower(trim((string) (
+                    $line['label']
+                    ?? $line['name']
+                    ?? $line['component_name']
+                    ?? $line['description']
+                    ?? $key
+                )));
+
+                $amount = $line['amount']
+                    ?? $line['value']
+                    ?? $line['total']
+                    ?? $line['calculated_amount']
+                    ?? null;
+            } else {
+                $label = mb_strtolower(trim((string) $key));
+                $amount = $value;
+            }
+
+            if (
+                in_array($label, $names, true)
+                && is_numeric($amount)
+            ) {
+                return $this->money($amount);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve department information.
      */
     protected function resolveDepartment(PayrollRunItem $item): array
     {
@@ -395,7 +458,7 @@ class PayrollRegisterReportService
             return (array) $value;
         }
 
-        if (! is_string($value) || trim($value) === '') {
+        if (!is_string($value) || trim($value) === '') {
             return [];
         }
 
@@ -410,18 +473,20 @@ class PayrollRegisterReportService
     protected function jsonAmount(array $data, array $keys): float
     {
         foreach ($keys as $key) {
-            if (array_key_exists($key, $data)) {
-                $value = $data[$key];
+            if (!array_key_exists($key, $data)) {
+                continue;
+            }
 
-                if (is_array($value)) {
-                    $value = $value['amount']
-                        ?? $value['value']
-                        ?? 0;
-                }
+            $value = $data[$key];
 
-                if (is_numeric($value)) {
-                    return (float) $value;
-                }
+            if (is_array($value)) {
+                $value = $value['amount']
+                    ?? $value['value']
+                    ?? 0;
+            }
+
+            if (is_numeric($value)) {
+                return (float) $value;
             }
         }
 

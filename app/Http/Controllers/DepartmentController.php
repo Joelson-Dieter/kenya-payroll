@@ -6,27 +6,25 @@ use App\Http\Requests\StoreDepartmentRequest;
 use App\Http\Requests\UpdateDepartmentRequest;
 use App\Models\Company;
 use App\Models\Department;
+use App\Models\Employee;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class DepartmentController extends Controller
 {
     /**
-     * Display a listing of departments.
+     * Display departments.
      */
     public function index(Request $request): View
     {
         $this->ensureAdministrator();
 
         $query = Department::query()
-            ->with('company');
+            ->with(['company', 'departmentHead']);
 
-        /*
-         * Search departments by name, code, description
-         * or company.
-         */
         if ($request->filled('search')) {
             $search = trim((string) $request->search);
 
@@ -43,23 +41,20 @@ class DepartmentController extends Controller
             });
         }
 
-        /*
-         * Company filter.
-         */
         if ($request->filled('company_id')) {
-            $query->where(
-                'company_id',
-                $request->integer('company_id')
-            );
+            $query->where('company_id', $request->integer('company_id'));
         }
 
-        /*
-         * Status filter.
-         */
-        if ($request->filled('status')) {
-            if (in_array($request->status, ['active', 'inactive'], true)) {
-                $query->where('status', $request->status);
-            }
+        if (
+            $request->filled('status')
+            && in_array($request->status, ['active', 'inactive'], true)
+        ) {
+            $query->where('status', $request->status);
+        }
+
+        // Company administrators only see their own departments.
+        if (auth()->user()->isCompanyAdmin()) {
+            $query->where('company_id', auth()->user()->company_id);
         }
 
         $departments = $query
@@ -67,28 +62,19 @@ class DepartmentController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        /*
-         * Companies available for filtering.
-         */
-        $companies = Company::query()
-            ->active()
-            ->orderBy('name')
-            ->get([
-                'id',
-                'name',
-                'trading_name',
-            ]);
+        $companies = $this->availableCompanies();
 
-        /*
-         * Dashboard statistics.
-         */
-        $totalDepartments = Department::count();
+        $totalDepartments = (clone $query)->count();
 
-        $activeDepartments = Department::active()->count();
+        $activeDepartments = (clone $query)
+            ->where('status', 'active')
+            ->count();
 
-        $inactiveDepartments = Department::inactive()->count();
+        $inactiveDepartments = (clone $query)
+            ->where('status', 'inactive')
+            ->count();
 
-        $companyCount = Department::query()
+        $companyCount = (clone $query)
             ->distinct('company_id')
             ->count('company_id');
 
@@ -103,26 +89,36 @@ class DepartmentController extends Controller
     }
 
     /**
-     * Show the form for creating a new department.
+     * Show department creation form.
      */
     public function create(): View
     {
         $this->ensureAdministrator();
 
-        $companies = Company::query()
-            ->active()
-            ->orderBy('name')
-            ->get([
-                'id',
-                'name',
-                'trading_name',
-            ]);
+        $companies = $this->availableCompanies();
 
-        return view('departments.create', compact('companies'));
+        $companyId = old(
+            'company_id',
+            auth()->user()->isCompanyAdmin()
+                ? auth()->user()->company_id
+                : null
+        );
+
+        // Load employees for all companies the administrator
+        // is permitted to manage. The Blade form filters them.
+        $employees = $this->eligibleEmployeesForCompanies(
+            $companies->pluck('id')->all()
+        );
+
+        return view('departments.create', compact(
+            'companies',
+            'employees',
+            'companyId',
+        ));
     }
 
     /**
-     * Store a newly created department.
+     * Store department.
      */
     public function store(
         StoreDepartmentRequest $request
@@ -131,12 +127,13 @@ class DepartmentController extends Controller
 
         $validated = $request->validated();
 
-        /*
-         * Prevent a company administrator from creating
-         * a department under another company.
-         */
-        $this->ensureCompanyAccess(
-            (int) $validated['company_id']
+        $companyId = (int) $validated['company_id'];
+
+        $this->ensureCompanyAccess($companyId);
+
+        $this->validateDepartmentHead(
+            $validated['department_head_id'] ?? null,
+            $companyId
         );
 
         $department = DB::transaction(function () use ($validated) {
@@ -145,58 +142,73 @@ class DepartmentController extends Controller
 
         return redirect()
             ->route('departments.show', $department)
-            ->with(
-                'success',
-                'Department created successfully.'
-            );
+            ->with('success', 'Department created successfully.');
     }
 
     /**
-     * Display the specified department.
+     * Display department.
      */
     public function show(Department $department): View
     {
         $this->ensureAdministrator();
 
-        $department->load('company');
-
         $this->ensureCompanyAccess(
             (int) $department->company_id
         );
+
+        $department->load([
+            'company',
+            'departmentHead',
+        ]);
 
         return view('departments.show', compact('department'));
     }
 
     /**
-     * Show the form for editing the specified department.
+     * Show edit form.
      */
     public function edit(Department $department): View
     {
         $this->ensureAdministrator();
 
-        $department->load('company');
-
         $this->ensureCompanyAccess(
             (int) $department->company_id
         );
 
-        $companies = Company::query()
-            ->active()
-            ->orderBy('name')
-            ->get([
-                'id',
-                'name',
-                'trading_name',
-            ]);
+        $department->load([
+            'company',
+            'departmentHead',
+        ]);
 
-        return view(
-            'departments.edit',
-            compact('department', 'companies')
+        $companies = $this->availableCompanies();
+
+        $companyId = old(
+            'company_id',
+            $department->company_id
         );
+
+        $employees = $this->eligibleEmployees(
+            (int) $companyId
+        );
+
+        // Preserve an existing department head even if inactive.
+        if ($department->departmentHead) {
+            $employees = $employees
+                ->push($department->departmentHead)
+                ->unique('id')
+                ->sortBy('first_name')
+                ->values();
+        }
+
+        return view('departments.edit', compact(
+            'department',
+            'companies',
+            'employees',
+        ));
     }
 
     /**
-     * Update the specified department.
+     * Update department.
      */
     public function update(
         UpdateDepartmentRequest $request,
@@ -210,12 +222,13 @@ class DepartmentController extends Controller
 
         $validated = $request->validated();
 
-        /*
-         * Also validate access to the new company if the
-         * department is being moved.
-         */
-        $this->ensureCompanyAccess(
-            (int) $validated['company_id']
+        $companyId = (int) $validated['company_id'];
+
+        $this->ensureCompanyAccess($companyId);
+
+        $this->validateDepartmentHead(
+            $validated['department_head_id'] ?? null,
+            $companyId
         );
 
         DB::transaction(function () use ($department, $validated) {
@@ -224,14 +237,11 @@ class DepartmentController extends Controller
 
         return redirect()
             ->route('departments.show', $department)
-            ->with(
-                'success',
-                'Department updated successfully.'
-            );
+            ->with('success', 'Department updated successfully.');
     }
 
     /**
-     * Remove the specified department.
+     * Delete department.
      */
     public function destroy(
         Department $department
@@ -242,24 +252,121 @@ class DepartmentController extends Controller
             (int) $department->company_id
         );
 
-        /*
-         * Departments should not be casually deleted once
-         * employees/payroll records are attached.
-         *
-         * For now soft deletion is used. Before deletion
-         * becomes available in production, we will add
-         * dependency checks when Employees and Payroll are built.
-         */
         DB::transaction(function () use ($department) {
             $department->delete();
         });
 
         return redirect()
             ->route('departments.index')
-            ->with(
-                'success',
-                'Department removed successfully.'
+            ->with('success', 'Department removed successfully.');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Company Helpers
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Return companies accessible to the current administrator.
+     */
+    protected function availableCompanies()
+    {
+        $query = Company::query()->active();
+
+        if (auth()->user()->isCompanyAdmin()) {
+            $query->where(
+                'id',
+                auth()->user()->company_id
             );
+        }
+
+        return $query
+            ->orderBy('name')
+            ->get([
+                'id',
+                'name',
+                'trading_name',
+            ]);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Employee Helpers
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Get active employees belonging to one company.
+     */
+    protected function eligibleEmployees(int $companyId)
+    {
+        $this->ensureCompanyAccess($companyId);
+
+        return Employee::query()
+            ->where('company_id', $companyId)
+            ->where('status', 'active')
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->get([
+                'id',
+                'company_id',
+                'employee_number',
+                'first_name',
+                'middle_name',
+                'last_name',
+                'status',
+            ]);
+    }
+
+    /**
+     * Get active employees belonging to accessible companies.
+     */
+    protected function eligibleEmployeesForCompanies(array $companyIds)
+    {
+        if (empty($companyIds)) {
+            return collect();
+        }
+
+        return Employee::query()
+            ->whereIn('company_id', $companyIds)
+            ->where('status', 'active')
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->get([
+                'id',
+                'company_id',
+                'employee_number',
+                'first_name',
+                'middle_name',
+                'last_name',
+                'status',
+            ]);
+    }
+
+    /**
+     * Validate department head.
+     */
+    protected function validateDepartmentHead(
+        mixed $employeeId,
+        int $companyId
+    ): void {
+        if (blank($employeeId)) {
+            return;
+        }
+
+        $employeeExists = Employee::query()
+            ->whereKey($employeeId)
+            ->where('company_id', $companyId)
+            ->where('status', 'active')
+            ->exists();
+
+        if (! $employeeExists) {
+            throw ValidationException::withMessages([
+                'department_head_id' =>
+                    'Please select an active employee belonging to this company.',
+            ]);
+        }
     }
 
     /*
@@ -268,9 +375,6 @@ class DepartmentController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Ensure the current user has administrator privileges.
-     */
     protected function ensureAdministrator(): void
     {
         $user = auth()->user();
@@ -282,12 +386,6 @@ class DepartmentController extends Controller
         );
     }
 
-    /**
-     * Ensure the current administrator can access a company.
-     *
-     * Super Administrators can manage every company.
-     * Company Administrators can only manage their own company.
-     */
     protected function ensureCompanyAccess(int $companyId): void
     {
         $user = auth()->user();

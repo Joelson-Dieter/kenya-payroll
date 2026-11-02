@@ -46,6 +46,9 @@ use App\Http\Controllers\StatutoryReturnController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SalaryCalculatorController;
+use App\Http\Controllers\EmployeeAssignmentController;
+use App\Http\Controllers\Reports\P9AReportController;
+use App\Http\Controllers\Reports\P9AExportController;
 /*
 |--------------------------------------------------------------------------
 | Public Routes
@@ -282,6 +285,13 @@ Route::middleware('auth')->group(function () {
         EmployeeController::class,
         'restore',
     ])->name('employees.restore');
+    Route::resource('employee-assignments', EmployeeAssignmentController::class)
+    ->except(['destroy']);
+
+    Route::put(
+        'employee-assignments/{employee_assignment}/end',
+        [EmployeeAssignmentController::class, 'end']
+    )->name('employee-assignments.end');
 
     /*
     |--------------------------------------------------------------------------
@@ -983,6 +993,34 @@ Route::middleware('auth')->group(function () {
                     'export',
                 ])->name('export');
             });
+            Route::get('/p9a', [
+            P9AReportController::class,
+            'index',
+        ])->name('p9a.index');
+
+        Route::get('/p9a/print', [
+            P9AReportController::class,
+            'print',
+        ])->name('p9a.print');
+        Route::get('/p9a/exports', [
+        P9AExportController::class,
+        'index',
+            ])->name('p9a.exports.index');
+
+        Route::post('/p9a/exports', [
+            P9AExportController::class,
+            'store',
+        ])->name('p9a.exports.store');
+
+        Route::get('/p9a/exports/{export}', [
+            P9AExportController::class,
+            'show',
+        ])->whereNumber('export')->name('p9a.exports.show');
+
+        Route::get('/p9a/exports/{export}/download', [
+            P9AExportController::class,
+            'download',
+        ])->whereNumber('export')->name('p9a.exports.download');
 
         Route::prefix('mpesa-payments')
             ->name('mpesa-payments.')
@@ -990,6 +1028,7 @@ Route::middleware('auth')->group(function () {
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/print', 'print')->name('print');
+        
             });
     });
 });

@@ -59,6 +59,7 @@ class PayrollRunItem extends Model
             'loan_deductions' => 'decimal:2',
             'advance_deductions' => 'decimal:2',
             'other_deductions' => 'decimal:2',
+            'deductions' => 'array',
 
             'total_deductions' => 'decimal:2',
             'net_pay' => 'decimal:2',

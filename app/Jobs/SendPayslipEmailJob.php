@@ -5,7 +5,6 @@ namespace App\Jobs;
 use App\Models\Payslip;
 use App\Models\PayslipEmailDelivery;
 use App\Models\Setting;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,6 +12,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 class SendPayslipEmailJob implements ShouldQueue
@@ -46,8 +46,10 @@ class SendPayslipEmailJob implements ShouldQueue
 
         if (
             !$delivery
-            || $delivery->status === PayslipEmailDelivery::STATUS_SENT
-            || $delivery->status === PayslipEmailDelivery::STATUS_SKIPPED
+            || in_array($delivery->status, [
+                PayslipEmailDelivery::STATUS_SENT,
+                PayslipEmailDelivery::STATUS_SKIPPED,
+            ], true)
         ) {
             return;
         }
@@ -80,7 +82,10 @@ class SendPayslipEmailJob implements ShouldQueue
                 return;
             }
 
-            if (!filter_var($delivery->recipient_email, FILTER_VALIDATE_EMAIL)) {
+            if (!filter_var(
+                $delivery->recipient_email,
+                FILTER_VALIDATE_EMAIL
+            )) {
                 $this->skip(
                     $delivery,
                     'The recipient email address is invalid.'
@@ -90,8 +95,7 @@ class SendPayslipEmailJob implements ShouldQueue
             }
 
             /*
-             * Employees have no company_id column.
-             * Resolve the company from the user who created the payroll run.
+             * Resolve the company through the payroll run creator.
              */
             $payrollRun = $payslip->payrollRun;
             $creator = $payrollRun?->createdBy;
@@ -112,7 +116,10 @@ class SendPayslipEmailJob implements ShouldQueue
                 false
             );
 
-            if (!filter_var($emailEnabled, FILTER_VALIDATE_BOOLEAN)) {
+            if (!filter_var(
+                $emailEnabled,
+                FILTER_VALIDATE_BOOLEAN
+            )) {
                 $this->skip(
                     $delivery,
                     'Payslip email sending is disabled in company settings.'
@@ -142,21 +149,43 @@ class SendPayslipEmailJob implements ShouldQueue
                 'issuedBy',
             ]);
 
-           $pdf = Pdf::loadView('payslips.print', [
-    'payslip' => $payslip,
-])
-    ->setPaper('a4', 'portrait')
-    ->setOption('defaultMediaType', 'print')
-    ->setOption('isRemoteEnabled', false);
+            /*
+             * Reset the cached PDF renderer. Queue workers are long-running
+             * processes, so do not reuse a previous rendering instance.
+             */
+            app()->forgetInstance('dompdf.wrapper');
+            app()->forgetInstance('dompdf');
+
+            /*
+             * Generate the PDF using the configuration that passed the
+             * standalone test. Do not set defaultMediaType to "print":
+             * that option triggered the Dompdf add_line() exception.
+             */
+            $pdf = app('dompdf.wrapper');
+
+            $pdf->loadView('payslips.print', [
+                'payslip' => $payslip,
+            ]);
+
+            $pdf->setPaper('a4', 'portrait');
+
+            $pdf->setOption('isRemoteEnabled', false);
+
             $pdfContents = $pdf->output();
 
-            if ($pdfContents === '') {
-                throw new \RuntimeException(
+            if (
+                !is_string($pdfContents)
+                || $pdfContents === ''
+            ) {
+                throw new RuntimeException(
                     'The payslip PDF could not be generated.'
                 );
             }
 
-            $employeeName = method_exists($payslip, 'displayEmployeeName')
+            $employeeName = method_exists(
+                $payslip,
+                'displayEmployeeName'
+            )
                 ? $payslip->displayEmployeeName()
                 : trim(implode(' ', array_filter([
                     $payslip->employee?->first_name,
@@ -168,11 +197,16 @@ class SendPayslipEmailJob implements ShouldQueue
                 $employeeName = 'Employee';
             }
 
-            $payslipNumber = method_exists($payslip, 'displayPayslipNumber')
+            $payslipNumber = method_exists(
+                $payslip,
+                'displayPayslipNumber'
+            )
                 ? $payslip->displayPayslipNumber()
                 : 'Payslip-' . $payslip->id;
 
-            $filename = Str::slug((string) $payslipNumber) . '.pdf';
+            $filename = Str::slug(
+                (string) $payslipNumber
+            ) . '.pdf';
 
             Mail::raw(
                 "Hello {$employeeName},\n\n"
@@ -188,7 +222,9 @@ class SendPayslipEmailJob implements ShouldQueue
                 ) {
                     $message
                         ->to($delivery->recipient_email)
-                        ->subject('Your Payslip - ' . $payslipNumber)
+                        ->subject(
+                            'Your Payslip - ' . $payslipNumber
+                        )
                         ->attachData(
                             $pdfContents,
                             $filename,
@@ -208,7 +244,8 @@ class SendPayslipEmailJob implements ShouldQueue
                 'status' => PayslipEmailDelivery::STATUS_FAILED,
                 'failed_at' => now(),
                 'last_error' => Str::limit(
-                    $exception::class . ': ' . $exception->getMessage(),
+                    $exception::class . ': '
+                    . $exception->getMessage(),
                     2000
                 ),
             ]);
@@ -217,9 +254,6 @@ class SendPayslipEmailJob implements ShouldQueue
         }
     }
 
-    /**
-     * Record a delivery that cannot proceed.
-     */
     private function skip(
         PayslipEmailDelivery $delivery,
         string $reason
@@ -231,12 +265,11 @@ class SendPayslipEmailJob implements ShouldQueue
         ]);
     }
 
-    /**
-     * Record the final failure after the queue exhausts its retries.
-     */
     public function failed(?Throwable $exception): void
     {
-        $delivery = PayslipEmailDelivery::find($this->deliveryId);
+        $delivery = PayslipEmailDelivery::find(
+            $this->deliveryId
+        );
 
         if (
             !$delivery
@@ -250,7 +283,8 @@ class SendPayslipEmailJob implements ShouldQueue
             'failed_at' => now(),
             'last_error' => $exception
                 ? Str::limit(
-                    $exception::class . ': ' . $exception->getMessage(),
+                    $exception::class . ': '
+                    . $exception->getMessage(),
                     2000
                 )
                 : 'The queued email job failed.',

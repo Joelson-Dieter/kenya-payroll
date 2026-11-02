@@ -202,6 +202,7 @@ class EmployeePayrollAdjustment extends Model
                     ->whereNull('effective_to')
                     ->orWhereDate(
                         'effective_to',
+                        
                         '>=',
                         $date
                     );

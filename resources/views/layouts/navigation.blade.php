@@ -163,6 +163,83 @@
                 </a>
             @endif
 
+            {{-- EMPLOYEE ASSIGNMENTS --}}
+            @if(Route::has('employee-assignments.index'))
+                <a
+                    href="{{ route('employee-assignments.index') }}"
+                    class="kp-nav-item {{ request()->routeIs('employee-assignments.*') ? 'active' : '' }}"
+                    data-tooltip="Employee Assignments"
+                    aria-current="{{ request()->routeIs('employee-assignments.*') ? 'page' : 'false' }}"
+                >
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                            <path d="M8 4V2M16 4V2M3 9h18M7 13h4M7 17h7"></path>
+                            <circle cx="17" cy="15" r="3"></circle>
+                            <path d="M17 13.5v3M15.5 15h3"></path>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">Employee Assignments</span>
+                </a>
+            @endif
+
+            {{-- EMPLOYEE PAYROLL ADJUSTMENTS --}}
+            @if(Route::has('employee-payroll-adjustments.index'))
+                <a
+                    href="{{ route('employee-payroll-adjustments.index') }}"
+                    class="kp-nav-item {{ request()->routeIs('employee-payroll-adjustments.*') ? 'active' : '' }}"
+                    data-tooltip="Employee Payroll Adjustments"
+                    aria-current="{{ request()->routeIs('employee-payroll-adjustments.*') ? 'page' : 'false' }}"
+                >
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                            <path d="M7 9h10M7 13h5M7 16h7"></path>
+                            <path d="m16 14 2 2 3-4"></path>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">Employee Payroll Adjustments</span>
+                </a>
+            @endif
+
+            {{-- EMPLOYEE PENSION ENROLLMENT --}}
+            @if(Route::has('employee-pension-enrollments.index'))
+                <a
+                    href="{{ route('employee-pension-enrollments.index') }}"
+                    class="kp-nav-item {{ request()->routeIs('employee-pension-enrollments.*') ? 'active' : '' }}"
+                    data-tooltip="Employee Pension Enrollment"
+                    aria-current="{{ request()->routeIs('employee-pension-enrollments.*') ? 'page' : 'false' }}"
+                >
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <path d="M4 20h16M6 20V9M10 20V9M14 20V9M18 20V9M3 9h18L12 4 3 9Z"></path>
+                            <circle cx="18" cy="5" r="3"></circle>
+                            <path d="M18 3.5v3M16.5 5h3"></path>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">Employee Pension Enrollment</span>
+                </a>
+            @endif
+
+            {{-- EMPLOYEE SALARY STRUCTURE --}}
+            @if(Route::has('employee-salary-structures.index'))
+                <a
+                    href="{{ route('employee-salary-structures.index') }}"
+                    class="kp-nav-item {{ request()->routeIs('employee-salary-structures.*') ? 'active' : '' }}"
+                    data-tooltip="Employee Salary Structure"
+                    aria-current="{{ request()->routeIs('employee-salary-structures.*') ? 'page' : 'false' }}"
+                >
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                            <path d="M7 8h10M7 12h4M15 12h2M7 16h3"></path>
+                            <circle cx="18" cy="16" r="2"></circle>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">Employee Salary Structure</span>
+                </a>
+            @endif
+
             {{-- LEAVE MANAGEMENT --}}
             @if(Route::has('leave.applications.index'))
                 <a
@@ -543,6 +620,30 @@
                         </svg>
                     </span>
                     <span class="kp-nav-label">Payroll Register</span>
+                </a>
+            @endif
+            {{-- P9A TAX FORM --}}
+            @if(Route::has('reports.p9a.index'))
+                <a
+                    href="{{ route('reports.p9a.index') }}"
+                    class="kp-nav-item {{ request()->routeIs('reports.p9a.*') ? 'active' : '' }}"
+                    data-tooltip="P9A Tax Form"
+                    aria-current="{{ request()->routeIs('reports.p9a.*') ? 'page' : 'false' }}"
+                >
+                    <span class="kp-nav-icon">
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            aria-hidden="true"
+                        >
+                            <path d="M6 3h9l4 4v14H6z"></path>
+                            <path d="M14 3v5h5"></path>
+                            <path d="M9 12h6M9 15h6M9 18h4"></path>
+                        </svg>
+                    </span>
+
+                    <span class="kp-nav-label">P9A Tax Form</span>
                 </a>
             @endif
 

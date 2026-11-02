@@ -2,52 +2,32 @@
 
 <div class="kp-department-form-page">
 
-    {{-- ============================================================
-        PAGE HEADER
-    ============================================================= --}}
+    {{-- PAGE HEADER --}}
     <div class="kp-page-header">
-
         <div class="kp-page-heading">
-
-            <div class="kp-eyebrow">
-                HUMAN RESOURCES / DEPARTMENTS
-            </div>
-
+            <div class="kp-eyebrow">HUMAN RESOURCES / DEPARTMENTS</div>
             <h1>Edit Department</h1>
-
             <p>
                 Update the department's organizational details, company,
-                operational status and internal administrative notes.
+                department head, operational status and internal notes.
             </p>
-
         </div>
 
         <div class="kp-page-actions">
-
             <a href="{{ route('departments.show', $department) }}"
                class="kp-btn kp-btn-secondary">
-
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M19 12H5"/>
                     <path d="m12 19-7-7 7-7"/>
                 </svg>
-
                 <span>Back to Department</span>
-
             </a>
-
         </div>
-
     </div>
 
-
-    {{-- ============================================================
-        VALIDATION ERRORS
-    ============================================================= --}}
+    {{-- VALIDATION ERRORS --}}
     @if ($errors->any())
-
         <div class="kp-alert kp-alert-error">
-
             <div class="kp-alert-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M12 8v4M12 16h.01"/>
@@ -56,57 +36,47 @@
             </div>
 
             <div>
-
                 <strong>Please correct the following errors:</strong>
-
                 <ul>
                     @foreach ($errors->all() as $error)
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
-
             </div>
-
         </div>
-
     @endif
 
-
-    {{-- ============================================================
-        UPDATE FORM
-    ============================================================= --}}
+    {{-- UPDATE FORM --}}
     <form
         method="POST"
         action="{{ route('departments.update', $department) }}"
         class="kp-form"
     >
-
         @csrf
         @method('PUT')
 
+        @php
+            $selectedCompanyId = old('company_id', $department->company_id);
+
+            $selectedHeadId = old(
+                'department_head_id',
+                $department->department_head_id
+            );
+        @endphp
+
         <div class="kp-form-layout">
 
-            {{-- ====================================================
-                MAIN FORM
-            ===================================================== --}}
+            {{-- MAIN FORM --}}
             <div class="kp-main-column">
 
-                {{-- Department Information --}}
+                {{-- DEPARTMENT INFORMATION --}}
                 <div class="kp-panel">
-
                     <div class="kp-panel-header">
-
                         <div>
-
-                            <div class="kp-panel-title">
-                                Department Information
-                            </div>
-
+                            <div class="kp-panel-title">Department Information</div>
                             <div class="kp-panel-subtitle">
-                                Edit the department's identification and
-                                organizational details.
+                                Edit the department's identification and organizational details.
                             </div>
-
                         </div>
 
                         <div class="kp-section-icon">
@@ -117,47 +87,29 @@
                                 <path d="M9 12h.01M15 12h.01"/>
                             </svg>
                         </div>
-
                     </div>
 
                     <div class="kp-panel-body">
-
                         <div class="kp-form-grid">
 
-                            {{-- Company --}}
+                            {{-- COMPANY --}}
                             <div class="kp-field kp-field-full">
-
                                 <label for="company_id">
                                     Company
                                     <span class="kp-required">*</span>
                                 </label>
 
-                                <select
-                                    id="company_id"
-                                    name="company_id"
-                                    required
-                                >
-
-                                    <option value="">
-                                        Select company
-                                    </option>
+                                <select id="company_id" name="company_id" required>
+                                    <option value="">Select company</option>
 
                                     @foreach ($companies as $company)
-
                                         <option
                                             value="{{ $company->id }}"
-                                            @selected(
-                                                (string) old(
-                                                    'company_id',
-                                                    $department->company_id
-                                                ) === (string) $company->id
-                                            )
+                                            @selected((string) $selectedCompanyId === (string) $company->id)
                                         >
                                             {{ $company->trading_name ?: $company->name }}
                                         </option>
-
                                     @endforeach
-
                                 </select>
 
                                 <div class="kp-field-help">
@@ -167,13 +119,10 @@
                                 @error('company_id')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
-
-                            {{-- Department Name --}}
+                            {{-- DEPARTMENT NAME --}}
                             <div class="kp-field">
-
                                 <label for="name">
                                     Department Name
                                     <span class="kp-required">*</span>
@@ -197,13 +146,10 @@
                                 @error('name')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
-
-                            {{-- Department Code --}}
+                            {{-- DEPARTMENT CODE --}}
                             <div class="kp-field">
-
                                 <label for="code">
                                     Department Code
                                     <span class="kp-required">*</span>
@@ -226,16 +172,11 @@
                                 @error('code')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
-
-                            {{-- Description --}}
+                            {{-- DESCRIPTION --}}
                             <div class="kp-field kp-field-full">
-
-                                <label for="description">
-                                    Description
-                                </label>
+                                <label for="description">Description</label>
 
                                 <textarea
                                     id="description"
@@ -252,31 +193,20 @@
                                 @error('description')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
                         </div>
-
                     </div>
-
                 </div>
 
-
-                {{-- Department Management --}}
+                {{-- DEPARTMENT MANAGEMENT --}}
                 <div class="kp-panel">
-
                     <div class="kp-panel-header">
-
                         <div>
-
-                            <div class="kp-panel-title">
-                                Department Management
-                            </div>
-
+                            <div class="kp-panel-title">Department Management</div>
                             <div class="kp-panel-subtitle">
                                 Manage the department's status, head and internal notes.
                             </div>
-
                         </div>
 
                         <div class="kp-section-icon">
@@ -286,76 +216,75 @@
                                 <circle cx="12" cy="12" r="9"/>
                             </svg>
                         </div>
-
                     </div>
 
                     <div class="kp-panel-body">
-
                         <div class="kp-form-grid">
 
-                            {{-- Department Head --}}
+                            {{-- DEPARTMENT HEAD --}}
                             <div class="kp-field">
-
-                                <label for="department_head_id">
-                                    Department Head
-                                </label>
+                                <label for="department_head_id">Department Head</label>
 
                                 <select
                                     id="department_head_id"
                                     name="department_head_id"
                                 >
+                                    <option value="">Not assigned</option>
 
-                                    <option value="">
-                                        Not assigned
-                                    </option>
+                                    @forelse ($employees as $employee)
+                                        @php
+                                            $employeeName = trim(implode(' ', array_filter([
+                                                $employee->first_name,
+                                                $employee->middle_name,
+                                                $employee->last_name,
+                                            ])));
+                                        @endphp
 
+                                        <option
+                                            value="{{ $employee->id }}"
+                                            data-company="{{ $employee->company_id }}"
+                                            @selected((string) $selectedHeadId === (string) $employee->id)
+                                        >
+                                            {{ $employeeName ?: 'Unnamed Employee' }}
+                                            — {{ $employee->employee_number }}
+                                        </option>
+                                    @empty
+                                        <option value="" disabled>
+                                            No eligible employees available
+                                        </option>
+                                    @endforelse
                                 </select>
 
                                 <div class="kp-field-help">
-                                    The department head selector can be connected
-                                    to employee records when the controller supplies
-                                    the eligible employees.
+                                    Select an active employee belonging to this department's company.
                                 </div>
 
                                 @error('department_head_id')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
-
-                            {{-- Status --}}
+                            {{-- STATUS --}}
                             <div class="kp-field">
-
                                 <label for="status">
                                     Status
                                     <span class="kp-required">*</span>
                                 </label>
 
-                                <select
-                                    id="status"
-                                    name="status"
-                                    required
-                                >
-
+                                <select id="status" name="status" required>
                                     <option
                                         value="active"
-                                        @selected(
-                                            old('status', $department->status) === 'active'
-                                        )
+                                        @selected(old('status', $department->status) === 'active')
                                     >
                                         Active
                                     </option>
 
                                     <option
                                         value="inactive"
-                                        @selected(
-                                            old('status', $department->status) === 'inactive'
-                                        )
+                                        @selected(old('status', $department->status) === 'inactive')
                                     >
                                         Inactive
                                     </option>
-
                                 </select>
 
                                 <div class="kp-field-help">
@@ -367,16 +296,11 @@
                                 @error('status')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
-
-                            {{-- Internal Notes --}}
+                            {{-- INTERNAL NOTES --}}
                             <div class="kp-field kp-field-full">
-
-                                <label for="notes">
-                                    Internal Notes
-                                </label>
+                                <label for="notes">Internal Notes</label>
 
                                 <textarea
                                     id="notes"
@@ -393,19 +317,14 @@
                                 @error('notes')
                                     <div class="kp-field-error">{{ $message }}</div>
                                 @enderror
-
                             </div>
 
                         </div>
-
                     </div>
-
                 </div>
 
-
-                {{-- Record Information --}}
+                {{-- RECORD INFORMATION --}}
                 <div class="kp-record-card">
-
                     <div class="kp-record-icon">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="4" y="5" width="16" height="15" rx="2"/>
@@ -414,7 +333,6 @@
                     </div>
 
                     <div class="kp-record-content">
-
                         <strong>Department Record</strong>
 
                         <p>
@@ -423,7 +341,6 @@
                         </p>
 
                         <div class="kp-record-meta">
-
                             <span>
                                 <strong>Created:</strong>
                                 {{ $department->created_at?->format('d M Y, h:i A') ?? 'Not available' }}
@@ -433,17 +350,12 @@
                                 <strong>Last updated:</strong>
                                 {{ $department->updated_at?->format('d M Y, h:i A') ?? 'Not available' }}
                             </span>
-
                         </div>
-
                     </div>
-
                 </div>
 
-
-                {{-- Form Actions --}}
+                {{-- FORM ACTIONS --}}
                 <div class="kp-form-actions">
-
                     <a
                         href="{{ route('departments.show', $department) }}"
                         class="kp-btn kp-btn-secondary"
@@ -451,34 +363,22 @@
                         Cancel
                     </a>
 
-                    <button
-                        type="submit"
-                        class="kp-btn kp-btn-primary"
-                    >
-
+                    <button type="submit" class="kp-btn kp-btn-primary">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M5 12.5 9.5 17 19 7"/>
                         </svg>
-
                         Update Department
-
                     </button>
-
                 </div>
 
             </div>
 
-
-            {{-- ====================================================
-                SIDEBAR
-            ===================================================== --}}
+            {{-- SIDEBAR --}}
             <aside class="kp-side-column">
 
-                {{-- Department Preview --}}
+                {{-- DEPARTMENT PREVIEW --}}
                 <div class="kp-preview-card">
-
                     <div class="kp-preview-top">
-
                         <div class="kp-preview-icon">
                             <svg viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M4 20V7l8-4 8 4v13"/>
@@ -489,15 +389,10 @@
                         </div>
 
                         <span>Department Preview</span>
-
                     </div>
 
                     <div class="kp-preview-body">
-
-                        <div
-                            class="kp-preview-company"
-                            id="preview-company"
-                        >
+                        <div class="kp-preview-company" id="preview-company">
                             {{ $department->company?->trading_name
                                 ?: $department->company?->name
                                 ?: 'Company not assigned' }}
@@ -511,38 +406,27 @@
                             {{ $department->code ?: 'DEPT' }}
                         </div>
 
-                        <div class="kp-preview-status">
-
-                            <span
-                                class="kp-preview-status-dot"
-                                id="preview-status-dot"
-                            ></span>
+                        <div class="kp-preview-status" id="preview-status-container">
+                            <span class="kp-preview-status-dot" id="preview-status-dot"></span>
 
                             <span id="preview-status">
                                 {{ ucfirst($department->status ?? 'active') }}
                             </span>
-
                         </div>
-
                     </div>
-
                 </div>
 
-
-                {{-- Editing Guidelines --}}
+                {{-- EDITING GUIDELINES --}}
                 <div class="kp-side-card">
-
                     <div class="kp-side-card-title">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <circle cx="12" cy="12" r="9"/>
                             <path d="M12 10v6M12 7h.01"/>
                         </svg>
-
                         Editing Guidelines
                     </div>
 
                     <ul class="kp-guidelines">
-
                         <li>
                             <strong>Check the name.</strong>
                             Ensure the department name is correct and recognizable.
@@ -562,21 +446,16 @@
                             <strong>Preserve history.</strong>
                             Prefer deactivating departments over deleting historical records.
                         </li>
-
                     </ul>
-
                 </div>
 
-
-                {{-- Payroll Integration --}}
+                {{-- PAYROLL INTEGRATION --}}
                 <div class="kp-side-card kp-security-card">
-
                     <div class="kp-side-card-title">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M12 3 5 6v5c0 4.5 2.9 8.1 7 10 4.1-1.9 7-5.5 7-10V6l-7-3Z"/>
                             <path d="m9 12 2 2 4-4"/>
                         </svg>
-
                         Payroll Integration
                     </div>
 
@@ -585,23 +464,14 @@
                         payroll filtering, payroll reports and employer-cost analysis.
                         Review the department and its company before saving changes.
                     </p>
-
                 </div>
 
             </aside>
-
         </div>
-
     </form>
-
 </div>
 
-
-{{-- ================================================================
-    PAGE STYLES
-================================================================= --}}
 <style>
-
     .kp-department-form-page {
         width: 100%;
         max-width: none;
@@ -1213,13 +1083,9 @@
             width: 100%;
         }
     }
-
 </style>
 
-
-{{-- ================================================================
-    LIVE PREVIEW
-================================================================= --}}
+{{-- LIVE PREVIEW --}}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
@@ -1232,10 +1098,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const previewCode = document.getElementById('preview-code');
     const previewStatus = document.getElementById('preview-status');
     const previewStatusDot = document.getElementById('preview-status-dot');
+    const previewStatusContainer = document.getElementById('preview-status-container');
     const previewCompany = document.getElementById('preview-company');
 
     function updatePreview() {
-
         const name = nameInput?.value.trim();
         const code = codeInput?.value.trim().toUpperCase();
         const status = statusInput?.value || 'active';
@@ -1249,27 +1115,19 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (previewStatus) {
-            previewStatus.textContent =
-                status === 'inactive' ? 'Inactive' : 'Active';
+            previewStatus.textContent = status === 'inactive' ? 'Inactive' : 'Active';
         }
 
         if (previewStatusDot) {
-            previewStatusDot.classList.toggle(
-                'inactive',
-                status === 'inactive'
-            );
+            previewStatusDot.classList.toggle('inactive', status === 'inactive');
         }
 
-        if (previewStatus) {
-            previewStatus.parentElement?.classList.toggle(
-                'inactive',
-                status === 'inactive'
-            );
+        if (previewStatusContainer) {
+            previewStatusContainer.classList.toggle('inactive', status === 'inactive');
         }
 
         if (previewCompany && companyInput) {
-            const selectedOption =
-                companyInput.options[companyInput.selectedIndex];
+            const selectedOption = companyInput.options[companyInput.selectedIndex];
 
             previewCompany.textContent =
                 selectedOption && selectedOption.value
@@ -1289,7 +1147,6 @@ document.addEventListener('DOMContentLoaded', function () {
     companyInput?.addEventListener('change', updatePreview);
 
     updatePreview();
-
 });
 </script>
 
