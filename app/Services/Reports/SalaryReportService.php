@@ -12,9 +12,6 @@ use Illuminate\Support\Str;
 
 class SalaryReportService
 {
-    /**
-     * Generate the Salary Report from the selected processed payroll run.
-     */
     public function generate(array $filters = []): array
     {
         $periodId = $filters['payroll_period_id'] ?? null;
@@ -27,12 +24,7 @@ class SalaryReportService
 
         $run = PayrollRun::query()
             ->where('payroll_period_id', $period->id)
-            ->whereIn('status', [
-                'processed',
-                'approved',
-                'posted',
-                'completed',
-            ])
+            ->whereIn('status', ['processed', 'approved', 'posted', 'completed'])
             ->orderByDesc('id')
             ->first();
 
@@ -41,6 +33,8 @@ class SalaryReportService
                 'period' => $period,
                 'run' => null,
                 'rows' => collect(),
+                'earning_columns' => [],
+                'deduction_columns' => [],
                 'totals' => $this->emptyTotals(),
                 'filters' => $filters,
             ];
@@ -60,29 +54,29 @@ class SalaryReportService
             )
             ->values();
 
+        $earningColumns = $this->buildComponentColumns($rows, 'earning_lines');
+        $deductionColumns = $this->buildComponentColumns($rows, 'deduction_lines');
+
         return [
             'period' => $period,
             'run' => $run,
             'rows' => $rows,
+            'earning_columns' => $earningColumns,
+            'deduction_columns' => $deductionColumns,
             'totals' => $this->calculateTotals($rows),
             'filters' => $filters,
         ];
     }
 
-    /**
-     * Apply report filters.
-     */
-    protected function applyFilters(
-        Builder $query,
-        array $filters
-    ): void {
+    protected function applyFilters(Builder $query, array $filters): void
+    {
         if (!empty($filters['employee_id'])) {
             $employeeId = (int) $filters['employee_id'];
 
             if ($this->hasRelation('employee')) {
-                $query->whereHas('employee', function (Builder $q) use ($employeeId) {
-                    $q->whereKey($employeeId);
-                });
+                $query->whereHas('employee', fn (Builder $q) =>
+                    $q->whereKey($employeeId)
+                );
             } elseif ($this->hasRelation('employeeAssignment')) {
                 $query->whereHas('employeeAssignment', function (Builder $q) use ($employeeId) {
                     if ($this->columnExists('employee_assignments', 'employee_id')) {
@@ -101,16 +95,16 @@ class SalaryReportService
                 $this->hasRelation('employeeAssignment')
                 && $this->columnExists('employee_assignments', 'department_id')
             ) {
-                $query->whereHas('employeeAssignment', function (Builder $q) use ($departmentId) {
-                    $q->where('department_id', $departmentId);
-                });
+                $query->whereHas('employeeAssignment', fn (Builder $q) =>
+                    $q->where('department_id', $departmentId)
+                );
             } elseif (
                 $this->hasRelation('employee')
                 && $this->columnExists('employees', 'department_id')
             ) {
-                $query->whereHas('employee', function (Builder $q) use ($departmentId) {
-                    $q->where('department_id', $departmentId);
-                });
+                $query->whereHas('employee', fn (Builder $q) =>
+                    $q->where('department_id', $departmentId)
+                );
             } elseif ($this->columnExists('payroll_run_items', 'department_id')) {
                 $query->where('department_id', $departmentId);
             }
@@ -123,72 +117,55 @@ class SalaryReportService
                 $this->hasRelation('employeeAssignment')
                 && $this->columnExists('employee_assignments', 'position_id')
             ) {
-                $query->whereHas('employeeAssignment', function (Builder $q) use ($positionId) {
-                    $q->where('position_id', $positionId);
-                });
+                $query->whereHas('employeeAssignment', fn (Builder $q) =>
+                    $q->where('position_id', $positionId)
+                );
             } elseif (
                 $this->hasRelation('employee')
                 && $this->columnExists('employees', 'position_id')
             ) {
-                $query->whereHas('employee', function (Builder $q) use ($positionId) {
-                    $q->where('position_id', $positionId);
-                });
+                $query->whereHas('employee', fn (Builder $q) =>
+                    $q->where('position_id', $positionId)
+                );
             } elseif ($this->columnExists('payroll_run_items', 'position_id')) {
                 $query->where('position_id', $positionId);
             }
         }
 
         if (!empty($filters['employment_status'])) {
-            $employmentStatus = trim((string) $filters['employment_status']);
+            $status = trim((string) $filters['employment_status']);
 
             if (
                 $this->hasRelation('employeeAssignment')
                 && $this->columnExists('employee_assignments', 'employment_status')
             ) {
-                $query->whereHas('employeeAssignment', function (Builder $q) use ($employmentStatus) {
-                    $q->where('employment_status', $employmentStatus);
-                });
+                $query->whereHas('employeeAssignment', fn (Builder $q) =>
+                    $q->where('employment_status', $status)
+                );
             } elseif (
                 $this->hasRelation('employee')
                 && $this->columnExists('employees', 'employment_status')
             ) {
-                $query->whereHas('employee', function (Builder $q) use ($employmentStatus) {
-                    $q->where('employment_status', $employmentStatus);
-                });
+                $query->whereHas('employee', fn (Builder $q) =>
+                    $q->where('employment_status', $status)
+                );
             } elseif (
                 $this->hasRelation('employee')
                 && $this->columnExists('employees', 'status')
             ) {
-                $query->whereHas('employee', function (Builder $q) use ($employmentStatus) {
-                    $q->where('status', $employmentStatus);
-                });
+                $query->whereHas('employee', fn (Builder $q) =>
+                    $q->where('status', $status)
+                );
             } elseif ($this->columnExists('payroll_run_items', 'employment_status')) {
-                $query->where('employment_status', $employmentStatus);
+                $query->where('employment_status', $status);
             }
         }
     }
 
-    /**
-     * Convert a payroll item into a report row.
-     */
     protected function formatRow(PayrollRunItem $item): array
     {
         $employee = $this->resolveEmployee($item);
         $assignment = $this->resolveAssignment($item);
-
-        $earnings = $this->getArray($item, [
-            'earnings',
-            'earning_breakdown',
-            'earnings_breakdown',
-            'salary_components',
-        ]);
-
-        $deductions = $this->getArray($item, [
-            'deductions',
-            'deduction_breakdown',
-            'deductions_breakdown',
-            'statutory_deductions',
-        ]);
 
         $metadata = $this->getArray($item, [
             'metadata',
@@ -196,6 +173,53 @@ class SalaryReportService
             'payroll_data',
             'details',
         ]);
+
+        /*
+         * Prefer the saved payroll snapshots.
+         * These contain the actual components used when payroll was processed.
+         */
+        $earnings = $this->getArray($item, [
+            'earnings_snapshot',
+            'earnings',
+            'earning_breakdown',
+            'earnings_breakdown',
+            'salary_components',
+        ]);
+
+        $deductions = $this->getArray($item, [
+            'deductions_snapshot',
+            'deductions',
+            'deduction_breakdown',
+            'deductions_breakdown',
+            'statutory_deductions',
+        ]);
+
+        $earningLines = $this->normalizeComponents($earnings, 'earning');
+        $allDeductionLines = $this->normalizeComponents($deductions, 'deduction');
+
+        $statutoryDeductions = [];
+        $deductionLines = [];
+
+        foreach ($allDeductionLines as $line) {
+            if ($this->isEmployerComponent($line)) {
+                continue;
+            }
+
+            $statutoryKey = $this->statutoryKey(
+                $line['code'] ?? '',
+                $line['label'] ?? ''
+            );
+
+            if ($statutoryKey !== null) {
+                $statutoryDeductions[$statutoryKey] =
+                    ($statutoryDeductions[$statutoryKey] ?? 0)
+                    + $line['amount'];
+
+                continue;
+            }
+
+            $deductionLines[] = $line;
+        }
 
         $basicSalary = $this->firstPositiveNumeric(
             $item,
@@ -205,7 +229,7 @@ class SalaryReportService
         );
 
         $housingAllowance = $this->findComponentAmount(
-            $earnings,
+            $earningLines,
             ['housing allowance', 'house allowance', 'housing', 'house']
         );
 
@@ -219,7 +243,7 @@ class SalaryReportService
         }
 
         $transportAllowance = $this->findComponentAmount(
-            $earnings,
+            $earningLines,
             ['transport allowance', 'transport', 'travel allowance', 'travel']
         );
 
@@ -232,7 +256,7 @@ class SalaryReportService
             );
         }
 
-        $totalEarnings = $this->sumEarnings($earnings);
+        $totalEarnings = $this->sumComponents($earningLines);
 
         $grossSalary = $this->firstPositiveNumeric(
             $item,
@@ -286,7 +310,9 @@ class SalaryReportService
         );
 
         if ($employeeDeductions <= 0) {
-            $employeeDeductions = $this->sumDeductions($deductions);
+            $employeeDeductions =
+                $this->sumComponents($deductionLines)
+                + array_sum($statutoryDeductions);
         }
 
         $netSalary = $this->firstPositiveNumeric(
@@ -301,10 +327,7 @@ class SalaryReportService
         }
 
         /*
-         * EMPLOYER CONTRIBUTIONS
-         *
-         * Prefer detailed amounts, matching DashboardController.
-         * Do not add the aggregate total to the detailed amounts.
+         * Employer contributions are not employee deductions.
          */
         $detailedEmployerContributions =
             $this->number($this->value($item, 'employer_nssf'))
@@ -331,18 +354,12 @@ class SalaryReportService
 
             if ($employerContributions <= 0) {
                 $employerContributions = $this->sumEmployerContributions(
-                    $deductions,
+                    $allDeductionLines,
                     $metadata
                 );
             }
         }
 
-        /*
-         * TOTAL EMPLOYER COST
-         *
-         * The payroll calculation excludes NITA:
-         * gross salary + employer contributions.
-         */
         $totalEmployerCost = $this->firstPositiveNumeric(
             $item,
             [
@@ -360,13 +377,6 @@ class SalaryReportService
             ]
         );
 
-        /*
-         * If a stored cost exists but is less than gross plus the
-         * identified employer contributions, use the consistent formula.
-         *
-         * This also corrects legacy snapshots that stored gross salary
-         * alone while employer contribution columns contain amounts.
-         */
         $calculatedEmployerCost = $grossSalary + $employerContributions;
 
         if (
@@ -378,6 +388,43 @@ class SalaryReportService
         ) {
             $totalEmployerCost = $calculatedEmployerCost;
         }
+
+        /*
+         * Resolve statutory values from stored item columns first.
+         * Snapshot values are fallback values only.
+         */
+        $statutoryDeductions['paye'] = $this->firstPositiveNumeric(
+            $item,
+            ['paye', 'payee'],
+            $metadata,
+            ['paye', 'payee']
+        ) ?: ($statutoryDeductions['paye'] ?? 0);
+
+        $statutoryDeductions['nssf'] = $this->firstPositiveNumeric(
+            $item,
+            ['nssf'],
+            $metadata,
+            ['nssf']
+        ) ?: ($statutoryDeductions['nssf'] ?? 0);
+
+        $statutoryDeductions['shif'] = $this->firstPositiveNumeric(
+            $item,
+            ['shif', 'sha'],
+            $metadata,
+            ['shif', 'sha']
+        ) ?: ($statutoryDeductions['shif'] ?? 0);
+
+        $statutoryDeductions['housing_levy'] = $this->firstPositiveNumeric(
+            $item,
+            ['housing_levy', 'employee_housing_levy'],
+            $metadata,
+            ['housing_levy', 'employee_housing_levy']
+        ) ?: ($statutoryDeductions['housing_levy'] ?? 0);
+
+        $statutoryDeductions = array_map(
+            fn ($amount) => $this->money($amount),
+            $statutoryDeductions
+        );
 
         return [
             'id' => $item->id,
@@ -437,6 +484,16 @@ class SalaryReportService
             'transport_allowance' => $this->money($transportAllowance),
             'other_allowances' => $this->money($otherAllowances),
             'gross_salary' => $this->money($grossSalary),
+
+            'earning_lines' => $earningLines,
+            'deduction_lines' => $deductionLines,
+            'statutory_deductions' => $statutoryDeductions,
+
+            'paye' => $statutoryDeductions['paye'] ?? 0,
+            'nssf' => $statutoryDeductions['nssf'] ?? 0,
+            'shif' => $statutoryDeductions['shif'] ?? 0,
+            'housing_levy' => $statutoryDeductions['housing_levy'] ?? 0,
+
             'employee_deductions' => $this->money($employeeDeductions),
             'net_salary' => $this->money($netSalary),
             'employer_contributions' => $this->money($employerContributions),
@@ -445,8 +502,200 @@ class SalaryReportService
     }
 
     /**
-     * Calculate report totals.
+     * Normalize component snapshots into consistent line items.
      */
+    protected function normalizeComponents(array $components, string $defaultType): array
+    {
+        $lines = [];
+
+        foreach ($components as $key => $component) {
+            if (is_numeric($component)) {
+                $label = is_string($key) ? $key : '';
+                $amount = $this->number($component);
+                $code = is_string($key) ? Str::upper($key) : '';
+                $type = $defaultType;
+            } elseif (is_array($component)) {
+                $label = (string) (
+                    $component['label']
+                    ?? $component['name']
+                    ?? $component['component_name']
+                    ?? $component['deduction_name']
+                    ?? $component['adjustment_name']
+                    ?? $component['title']
+                    ?? $component['description']
+                    ?? $component['code']
+                    ?? (is_string($key) ? $key : '')
+                );
+
+                $amount = $this->number(
+                    $component['amount']
+                    ?? $component['employee_amount']
+                    ?? $component['deduction_amount']
+                    ?? $component['value']
+                    ?? $component['total']
+                    ?? 0
+                );
+
+                $code = (string) ($component['code'] ?? '');
+                $type = Str::lower((string) (
+                    $component['type']
+                    ?? $component['category']
+                    ?? $defaultType
+                ));
+            } else {
+                continue;
+            }
+
+            $label = trim($label);
+
+            if ($label === '' || $amount <= 0) {
+                continue;
+            }
+
+            if (
+                $type !== ''
+                && !Str::contains($type, $defaultType)
+                && !in_array($type, ['earning', 'deduction'], true)
+            ) {
+                continue;
+            }
+
+            $lines[] = [
+                'code' => trim($code),
+                'key' => $this->componentKey($label),
+                'label' => $label,
+                'amount' => $this->money($amount),
+                'type' => $type ?: $defaultType,
+            ];
+        }
+
+        return $lines;
+    }
+
+    protected function componentKey(string $label): string
+    {
+        return Str::lower(
+            trim(preg_replace('/\s+/', ' ', $label))
+        );
+    }
+
+    /**
+     * Build consistent columns across all employees in the report.
+     */
+    protected function buildComponentColumns(Collection $rows, string $field): array
+    {
+        $columns = [];
+
+        foreach ($rows as $row) {
+            foreach (($row[$field] ?? []) as $line) {
+                $key = $line['key'] ?? $this->componentKey($line['label'] ?? '');
+
+                if ($key === '') {
+                    continue;
+                }
+
+                if (!isset($columns[$key])) {
+                    $columns[$key] = [
+                        'key' => $key,
+                        'label' => $line['label'],
+                    ];
+                }
+            }
+        }
+
+        uasort($columns, fn ($a, $b) =>
+            strcasecmp($a['label'], $b['label'])
+        );
+
+        return array_values($columns);
+    }
+
+    protected function statutoryKey(string $code, string $label): ?string
+    {
+        $value = Str::lower(trim($code . ' ' . $label));
+        $value = preg_replace('/[_\-]+/', ' ', $value);
+
+        if (
+            Str::contains($value, 'paye')
+            || Str::contains($value, 'pay as you earn')
+            || Str::contains($value, 'payee')
+        ) {
+            return 'paye';
+        }
+
+        if (
+            preg_match('/\bnssf\b/', $value)
+            || Str::contains($value, 'national social security')
+        ) {
+            return 'nssf';
+        }
+
+        if (
+            preg_match('/\bshif\b/', $value)
+            || preg_match('/\bsha\b/', $value)
+            || Str::contains($value, 'social health insurance')
+        ) {
+            return 'shif';
+        }
+
+        if (
+            Str::contains($value, 'housing levy')
+            || Str::contains($value, 'affordable housing')
+        ) {
+            return 'housing_levy';
+        }
+
+        return null;
+    }
+
+    protected function isEmployerComponent(array $line): bool
+    {
+        $type = Str::lower((string) ($line['type'] ?? ''));
+        $label = Str::lower((string) ($line['label'] ?? ''));
+
+        return Str::contains($type, 'employer')
+            || Str::contains($label, 'employer contribution')
+            || Str::contains($label, 'employer nssf')
+            || Str::contains($label, 'employer housing');
+    }
+
+    protected function findComponentAmount(array $lines, array $names): float
+    {
+        foreach ($lines as $line) {
+            if ($this->matchesComponentName(
+                (string) ($line['label'] ?? ''),
+                $names
+            )) {
+                return $this->number($line['amount'] ?? 0);
+            }
+        }
+
+        return 0;
+    }
+
+    protected function matchesComponentName(string $name, array $names): bool
+    {
+        $name = Str::lower(trim($name));
+
+        foreach ($names as $componentName) {
+            $componentName = Str::lower(trim((string) $componentName));
+
+            if ($name === $componentName || Str::contains($name, $componentName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function sumComponents(array $components): float
+    {
+        return array_sum(array_map(
+            fn ($component) => $this->number($component['amount'] ?? 0),
+            $components
+        ));
+    }
+
     protected function calculateTotals(Collection $rows): array
     {
         $count = $rows->count();
@@ -461,6 +710,35 @@ class SalaryReportService
         $employerContributions = $rows->sum('employer_contributions');
         $employerCost = $rows->sum('total_employer_cost');
 
+        $componentTotals = function (string $field) use ($rows) {
+            $totals = [];
+
+            foreach ($rows as $row) {
+                foreach (($row[$field] ?? []) as $line) {
+                    $key = $line['key'] ?? '';
+
+                    if ($key === '') {
+                        continue;
+                    }
+
+                    $totals[$key] = ($totals[$key] ?? 0)
+                        + $this->number($line['amount'] ?? 0);
+                }
+            }
+
+            return array_map(
+                fn ($amount) => $this->money($amount),
+                $totals
+            );
+        };
+
+        $statutoryTotals = [
+            'paye' => $rows->sum('paye'),
+            'nssf' => $rows->sum('nssf'),
+            'shif' => $rows->sum('shif'),
+            'housing_levy' => $rows->sum('housing_levy'),
+        ];
+
         return [
             'employee_count' => $count,
             'basic_salary' => $this->money($basic),
@@ -473,21 +751,18 @@ class SalaryReportService
             'employer_contributions' => $this->money($employerContributions),
             'total_employer_cost' => $this->money($employerCost),
 
-            'average_basic_salary' => $count > 0
-                ? $this->money($basic / $count)
-                : 0,
+            'paye' => $this->money($statutoryTotals['paye']),
+            'nssf' => $this->money($statutoryTotals['nssf']),
+            'shif' => $this->money($statutoryTotals['shif']),
+            'housing_levy' => $this->money($statutoryTotals['housing_levy']),
 
-            'average_gross_salary' => $count > 0
-                ? $this->money($gross / $count)
-                : 0,
+            'earning_component_totals' => $componentTotals('earning_lines'),
+            'deduction_component_totals' => $componentTotals('deduction_lines'),
 
-            'average_net_salary' => $count > 0
-                ? $this->money($net / $count)
-                : 0,
-
-            'average_employer_cost' => $count > 0
-                ? $this->money($employerCost / $count)
-                : 0,
+            'average_basic_salary' => $count > 0 ? $this->money($basic / $count) : 0,
+            'average_gross_salary' => $count > 0 ? $this->money($gross / $count) : 0,
+            'average_net_salary' => $count > 0 ? $this->money($net / $count) : 0,
+            'average_employer_cost' => $count > 0 ? $this->money($employerCost / $count) : 0,
         ];
     }
 
@@ -501,7 +776,7 @@ class SalaryReportService
             try {
                 return $item->employee;
             } catch (\Throwable) {
-                // Continue to assignment fallback.
+                // Try assignment fallback.
             }
         }
 
@@ -578,14 +853,9 @@ class SalaryReportService
         }
 
         if (!$employee) {
-            $fallbackName = $this->firstString(
-                $item,
-                ['name'],
-                $metadata,
-                ['name']
-            );
+            $fallback = $this->firstString($item, ['name'], $metadata, ['name']);
 
-            return $fallbackName !== '' ? $fallbackName : 'Unknown Employee';
+            return $fallback !== '' ? $fallback : 'Unknown Employee';
         }
 
         foreach (['full_name', 'name'] as $attribute) {
@@ -670,15 +940,9 @@ class SalaryReportService
             return (int) $value;
         }
 
-        if ($assignment?->department_id) {
-            return (int) $assignment->department_id;
-        }
-
-        if ($employee?->department_id) {
-            return (int) $employee->department_id;
-        }
-
-        return null;
+        return $assignment?->department_id
+            ? (int) $assignment->department_id
+            : ($employee?->department_id ? (int) $employee->department_id : null);
     }
 
     protected function resolvePosition(
@@ -746,15 +1010,9 @@ class SalaryReportService
             return (int) $value;
         }
 
-        if ($assignment?->position_id) {
-            return (int) $assignment->position_id;
-        }
-
-        if ($employee?->position_id) {
-            return (int) $employee->position_id;
-        }
-
-        return null;
+        return $assignment?->position_id
+            ? (int) $assignment->position_id
+            : ($employee?->position_id ? (int) $employee->position_id : null);
     }
 
     protected function resolveEmploymentStatus(
@@ -774,17 +1032,13 @@ class SalaryReportService
             return $value;
         }
 
-        if ($assignment) {
-            $value = $this->value($assignment, 'employment_status');
-
-            if ($value !== null && trim((string) $value) !== '') {
-                return trim((string) $value);
+        foreach ([$assignment, $employee] as $model) {
+            if (!$model) {
+                continue;
             }
-        }
 
-        if ($employee) {
             foreach (['employment_status', 'status'] as $attribute) {
-                $value = $this->value($employee, $attribute);
+                $value = $this->value($model, $attribute);
 
                 if ($value !== null && trim((string) $value) !== '') {
                     return trim((string) $value);
@@ -818,139 +1072,13 @@ class SalaryReportService
         return '—';
     }
 
-    protected function findComponentAmount(
-        array $earnings,
-        array $componentNames
-    ): float {
-        foreach ($earnings as $key => $earning) {
-            $name = '';
-            $amount = null;
-
-            if (is_array($earning)) {
-                $name = (string) (
-                    $earning['name']
-                    ?? $earning['component_name']
-                    ?? $earning['label']
-                    ?? $earning['description']
-                    ?? $key
-                );
-
-                $amount = $earning['amount']
-                    ?? $earning['value']
-                    ?? $earning['total']
-                    ?? $earning['gross']
-                    ?? null;
-            } elseif (is_numeric($earning)) {
-                $name = (string) $key;
-                $amount = $earning;
-            }
-
-            if ($this->matchesComponentName($name, $componentNames)) {
-                return $this->number($amount);
-            }
-        }
-
-        return 0;
-    }
-
-    protected function matchesComponentName(
-        string $name,
-        array $componentNames
-    ): bool {
-        $name = Str::lower(trim($name));
-
-        foreach ($componentNames as $componentName) {
-            $componentName = Str::lower(trim((string) $componentName));
-
-            if (
-                $name === $componentName
-                || Str::contains($name, $componentName)
-            ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    protected function sumEarnings(array $earnings): float
-    {
-        $total = 0;
-
-        foreach ($earnings as $earning) {
-            if (is_array($earning)) {
-                $total += $this->number(
-                    $earning['amount']
-                    ?? $earning['value']
-                    ?? $earning['total']
-                    ?? $earning['gross']
-                    ?? 0
-                );
-            } elseif (is_numeric($earning)) {
-                $total += (float) $earning;
-            }
-        }
-
-        return $total;
-    }
-
-    /**
-     * Sum employee deductions, excluding employer contributions.
-     */
-    protected function sumDeductions(array $deductions): float
-    {
-        $total = 0;
-
-        foreach ($deductions as $key => $deduction) {
-            if (is_array($deduction)) {
-                $type = Str::lower((string) (
-                    $deduction['type'] ?? $deduction['category'] ?? ''
-                ));
-
-                $name = Str::lower((string) (
-                    $deduction['name']
-                    ?? $deduction['component_name']
-                    ?? $deduction['label']
-                    ?? $key
-                ));
-
-                $isEmployer = filter_var(
-                    $deduction['employer'] ?? false,
-                    FILTER_VALIDATE_BOOLEAN
-                );
-
-                if (
-                    $isEmployer
-                    || Str::contains($type, 'employer')
-                    || Str::contains($name, 'employer')
-                ) {
-                    continue;
-                }
-
-                $total += $this->number(
-                    $deduction['amount']
-                    ?? $deduction['value']
-                    ?? $deduction['total']
-                    ?? 0
-                );
-            } elseif (is_numeric($deduction)) {
-                $total += (float) $deduction;
-            }
-        }
-
-        return $total;
-    }
-
-    /**
-     * Sum employer contributions from a legacy deduction snapshot.
-     */
     protected function sumEmployerContributions(
         array $deductions,
         array $metadata
     ): float {
         $total = 0;
 
-        foreach ($deductions as $key => $deduction) {
+        foreach ($deductions as $deduction) {
             if (!is_array($deduction)) {
                 continue;
             }
@@ -963,18 +1091,13 @@ class SalaryReportService
                 $deduction['name']
                 ?? $deduction['component_name']
                 ?? $deduction['label']
-                ?? $key
+                ?? ''
             ));
 
-            $isEmployer = filter_var(
-                $deduction['employer'] ?? false,
-                FILTER_VALIDATE_BOOLEAN
-            );
-
             if (
-                $isEmployer
-                || Str::contains($type, 'employer')
+                Str::contains($type, 'employer')
                 || Str::contains($name, 'employer')
+                || filter_var($deduction['employer'] ?? false, FILTER_VALIDATE_BOOLEAN)
             ) {
                 $total += $this->number(
                     $deduction['amount']
@@ -1005,29 +1128,41 @@ class SalaryReportService
         return 0;
     }
 
-    protected function getArray(
-        PayrollRunItem $item,
-        array $keys
-    ): array {
+    protected function getArray(PayrollRunItem $item, array $keys): array
+    {
         foreach ($keys as $key) {
             $value = $this->value($item, $key);
 
             if (is_array($value)) {
-                return $value;
+                if ($value !== []) {
+                    return $value;
+                }
+
+                continue;
             }
 
             if ($value instanceof Collection) {
-                return $value->toArray();
+                $array = $value->toArray();
+
+                if ($array !== []) {
+                    return $array;
+                }
+
+                continue;
             }
 
             if (is_object($value)) {
-                return (array) $value;
+                $array = (array) $value;
+
+                if ($array !== []) {
+                    return $array;
+                }
             }
 
             if (is_string($value) && trim($value) !== '') {
                 $decoded = json_decode($value, true);
 
-                if (is_array($decoded)) {
+                if (is_array($decoded) && $decoded !== []) {
                     return $decoded;
                 }
             }
@@ -1049,10 +1184,6 @@ class SalaryReportService
         }
     }
 
-    /**
-     * Return the first positive numeric value from the model or metadata.
-     * Zero-valued default database columns must not block a useful fallback.
-     */
     protected function firstPositiveNumeric(
         $model,
         array $modelKeys,
@@ -1116,10 +1247,8 @@ class SalaryReportService
         return method_exists(PayrollRunItem::class, $relation);
     }
 
-    protected function columnExists(
-        string $table,
-        string $column
-    ): bool {
+    protected function columnExists(string $table, string $column): bool
+    {
         try {
             return Schema::hasColumn($table, $column);
         } catch (\Throwable) {
@@ -1151,6 +1280,8 @@ class SalaryReportService
             'period' => null,
             'run' => null,
             'rows' => collect(),
+            'earning_columns' => [],
+            'deduction_columns' => [],
             'totals' => $this->emptyTotals(),
             'filters' => $filters,
         ];
@@ -1169,6 +1300,12 @@ class SalaryReportService
             'net_salary' => 0,
             'employer_contributions' => 0,
             'total_employer_cost' => 0,
+            'paye' => 0,
+            'nssf' => 0,
+            'shif' => 0,
+            'housing_levy' => 0,
+            'earning_component_totals' => [],
+            'deduction_component_totals' => [],
             'average_basic_salary' => 0,
             'average_gross_salary' => 0,
             'average_net_salary' => 0,

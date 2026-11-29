@@ -3,11 +3,6 @@
     <div class="kp-statutory-returns-page">
 
         @php
-            /*
-            |--------------------------------------------------------------------------
-            | Safe View Data
-            |--------------------------------------------------------------------------
-            */
             $returnsCollection = $statutoryReturns ?? $returns ?? collect();
 
             $returnTypes = $returnTypes ?? [
@@ -65,10 +60,6 @@
                 ? $returnsCollection->total()
                 : $returnsCollection->count();
 
-            /*
-             * The collection may be paginated. Summary amounts are therefore
-             * calculated from the records currently available to this view.
-             */
             $totalLiability = $returnsCollection->sum(
                 fn ($return) => (float) ($return->total_amount ?? 0)
             );
@@ -348,20 +339,54 @@
                             @foreach ($returnsCollection as $return)
                                 @php
                                     $type = $return->return_type;
+
                                     $label = $returnLabels[$type]
                                         ?? ucwords(str_replace('_', ' ', $type));
+
                                     $authority = $returnAuthorities[$type]
                                         ?? ($return->authority ?? '—');
+
                                     $status = $return->status;
+
                                     $statusLabel = $statusLabels[$status] ?? ucfirst($status);
-                                    $statusClass = $statusClasses[$status] ?? 'kp-status-generated';
+
+                                    $statusClass = $statusClasses[$status]
+                                        ?? 'kp-status-generated';
+
                                     $period = $return->payrollPeriod;
+
                                     $totalAmount = (float) ($return->total_amount ?? 0);
                                     $paidAmount = (float) ($return->paid_amount ?? 0);
+
                                     $outstandingAmount = max(0, $totalAmount - $paidAmount);
+
                                     $isOverdue = $return->due_date
-                                        && \Illuminate\Support\Carbon::parse($return->due_date)->startOfDay()->lt(now()->startOfDay())
-                                        && !in_array($status, ['paid', 'filed', 'cancelled'], true);
+                                        && \Illuminate\Support\Carbon::parse($return->due_date)
+                                            ->startOfDay()
+                                            ->lt(now()->startOfDay())
+                                        && !in_array(
+                                            $status,
+                                            ['paid', 'filed', 'cancelled'],
+                                            true
+                                        );
+
+                                    /*
+                                    |--------------------------------------------------------------------------
+                                    | P10 Preparation Availability
+                                    |--------------------------------------------------------------------------
+                                    | Original P10 revisions are created from posted
+                                    | payroll runs. Existing revisions are reviewed
+                                    | rather than regenerated from this screen.
+                                    */
+                                    $hasP10Revision = $type === 'paye'
+                                        && $return->p10Revisions()->exists();
+
+                                    $linkedPayrollRun = $return->payrollRun;
+
+                                    $canPrepareP10 = $type === 'paye'
+                                        && !$hasP10Revision
+                                        && $linkedPayrollRun
+                                        && $linkedPayrollRun->status === 'posted';
                                 @endphp
 
                                 <tr>
@@ -370,6 +395,40 @@
                                            class="kp-return-number">
                                             {{ $return->return_number ?: 'Return #' . $return->id }}
                                         </a>
+
+                                        @if ($type === 'paye')
+                                            <div class="kp-p10-action">
+                                                @if ($hasP10Revision)
+                                                    <a href="{{ route('statutory-returns.p10-review', [
+                                                        'statutoryReturn' => $return->id
+                                                    ]) }}"
+                                                       class="kp-btn kp-btn-primary kp-btn-sm">
+                                                        Review P10
+                                                    </a>
+
+                                                @elseif ($canPrepareP10)
+                                                    <form method="POST"
+                                                          action="{{ route('statutory-returns.prepare-p10', [
+                                                              'statutoryReturn' => $return->id
+                                                          ]) }}"
+                                                          onsubmit="return confirm('Prepare the original P10 return using this posted payroll run?');">
+                                                        @csrf
+
+                                                        <button type="submit"
+                                                                class="kp-btn kp-btn-primary kp-btn-sm">
+                                                            Prepare P10
+                                                        </button>
+                                                    </form>
+
+                                                @else
+                                                    <span class="kp-p10-unavailable"
+                                                          title="P10 preparation requires a linked posted payroll run.">
+                                                        Payroll Not Posted
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        @endif
+
                                         <div class="kp-muted">ID #{{ $return->id }}</div>
                                     </td>
 
@@ -386,6 +445,7 @@
                                             <div class="kp-period">
                                                 {{ $period->name ?? 'Payroll Period #' . $period->id }}
                                             </div>
+
                                             @if ($period->start_date && $period->end_date)
                                                 <div class="kp-muted">
                                                     {{ \Illuminate\Support\Carbon::parse($period->start_date)->format('d M Y') }}
@@ -403,6 +463,7 @@
                                             <span class="{{ $isOverdue ? 'kp-due-overdue' : 'kp-due-date' }}">
                                                 {{ \Illuminate\Support\Carbon::parse($return->due_date)->format('d M Y') }}
                                             </span>
+
                                             @if ($isOverdue)
                                                 <div class="kp-overdue">Overdue</div>
                                             @endif
@@ -427,6 +488,7 @@
                                         <span class="kp-total-money">
                                             {{ number_format($totalAmount, 2) }}
                                         </span>
+
                                         @if ($paidAmount > 0 && $outstandingAmount > 0)
                                             <div class="kp-outstanding">
                                                 {{ number_format($outstandingAmount, 2) }} outstanding
@@ -458,7 +520,8 @@
 
                                             <a href="{{ route('statutory-returns.print', $return) }}"
                                                class="kp-btn kp-btn-light kp-btn-sm"
-                                               target="_blank" rel="noopener">
+                                               target="_blank"
+                                               rel="noopener">
                                                 Print
                                             </a>
 
@@ -504,11 +567,14 @@
                             <path d="M8 12h5"/>
                         </svg>
                     </div>
+
                     <h3 class="kp-empty-title">No statutory returns found</h3>
+
                     <p class="kp-empty-text">
                         No returns match the selected filters. Generate a return
                         from a processed payroll run to begin the compliance workflow.
                     </p>
+
                     <a href="{{ route('statutory-returns.create') }}"
                        class="kp-btn kp-btn-primary">
                         <svg width="17" height="17" viewBox="0 0 24 24"
@@ -552,6 +618,7 @@
                         @php
                             $label = $returnLabels[$type]
                                 ?? ucwords(str_replace('_', ' ', $type));
+
                             $authority = $returnAuthorities[$type]
                                 ?? 'Statutory Authority';
                         @endphp
@@ -560,10 +627,12 @@
                             <div class="kp-supported-icon">
                                 {{ strtoupper(substr($label, 0, 2)) }}
                             </div>
+
                             <div class="kp-supported-content">
                                 <div class="kp-supported-name">{{ $label }}</div>
                                 <div class="kp-supported-authority">{{ $authority }}</div>
                             </div>
+
                             <span class="kp-supported-check" aria-label="Supported">
                                 <svg width="15" height="15" viewBox="0 0 24 24"
                                      fill="none" stroke="currentColor" stroke-width="2.2"
@@ -615,7 +684,10 @@
 
                 <div class="kp-modal-body">
                     <div class="kp-field kp-modal-field">
-                        <label for="paid_amount" class="kp-label">Paid Amount (KSh)</label>
+                        <label for="paid_amount" class="kp-label">
+                            Paid Amount (KSh)
+                        </label>
+
                         <input type="number"
                                id="paid_amount"
                                name="paid_amount"
@@ -623,6 +695,7 @@
                                min="0.01"
                                step="0.01"
                                required>
+
                         <div id="paymentOutstanding" class="kp-field-help"></div>
                     </div>
 
@@ -630,6 +703,7 @@
                         <label for="payment_reference" class="kp-label">
                             Payment Reference
                         </label>
+
                         <input type="text"
                                id="payment_reference"
                                name="payment_reference"
@@ -641,6 +715,7 @@
 
                     <div class="kp-field">
                         <label for="paid_at" class="kp-label">Payment Date</label>
+
                         <input type="datetime-local"
                                id="paid_at"
                                name="paid_at"
@@ -655,6 +730,7 @@
                             onclick="closePaymentModal()">
                         Cancel
                     </button>
+
                     <button type="submit" class="kp-btn kp-btn-primary">
                         Record Payment
                     </button>
@@ -808,6 +884,33 @@
             padding: 5px 8px;
             border-radius: 6px;
             font-size: 12px;
+        }
+
+        /* P10 actions */
+        .kp-p10-action {
+            display: flex;
+            align-items: center;
+            margin-top: 7px;
+        }
+
+        .kp-p10-action form {
+            display: inline-flex;
+            margin: 0;
+        }
+
+        .kp-p10-unavailable {
+            display: inline-flex;
+            align-items: center;
+            min-height: 30px;
+            padding: 5px 8px;
+            border: 1px solid #e6d7b8;
+            border-radius: 6px;
+            color: #80601f;
+            background: #fff8e9;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.2;
+            white-space: nowrap;
         }
 
         /* Summary cards */
@@ -1599,6 +1702,7 @@
                 referenceInput.value = '';
 
                 const now = new Date();
+
                 const localDateTime = now.getFullYear()
                     + '-'
                     + String(now.getMonth() + 1).padStart(2, '0')

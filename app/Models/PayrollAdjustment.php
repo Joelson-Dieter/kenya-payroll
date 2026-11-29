@@ -12,38 +12,32 @@ class PayrollAdjustment extends Model
 {
     use HasFactory;
 
-    /**
-     * Allowance / benefit / deduction types.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | Constants
+    |--------------------------------------------------------------------------
+    */
+
     public const TYPE_ALLOWANCE = 'allowance';
-
     public const TYPE_BENEFIT = 'benefit';
-
     public const TYPE_DEDUCTION = 'deduction';
 
-    /**
-     * Calculation types.
-     */
     public const CALCULATION_FIXED = 'fixed';
-
     public const CALCULATION_PERCENTAGE = 'percentage';
-
     public const CALCULATION_PERCENTAGE_OF_BASIC = 'percentage_of_basic';
 
-    /**
-     * Statuses.
-     */
     public const STATUS_ACTIVE = 'active';
-
     public const STATUS_INACTIVE = 'inactive';
 
-    /**
-     * Mass assignable attributes.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | Mass Assignment
+    |--------------------------------------------------------------------------
+    */
+
     protected $fillable = [
         'employee_id',
         'employee_assignment_id',
-
         'name',
         'code',
         'adjustment_type',
@@ -62,23 +56,23 @@ class PayrollAdjustment extends Model
         'effective_to',
     ];
 
-    /**
-     * Attribute casting.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | Attribute Casting
+    |--------------------------------------------------------------------------
+    */
+
     protected function casts(): array
     {
         return [
             'default_value' => 'decimal:2',
             'minimum_value' => 'decimal:2',
             'maximum_value' => 'decimal:2',
-
             'taxable' => 'boolean',
             'pensionable' => 'boolean',
             'statutory' => 'boolean',
             'recurring' => 'boolean',
-
             'sort_order' => 'integer',
-
             'effective_from' => 'date',
             'effective_to' => 'date',
         ];
@@ -90,20 +84,11 @@ class PayrollAdjustment extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Employee assigned to this payroll adjustment.
-     */
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
     }
 
-    /**
-     * Employee assignment associated with this payroll adjustment.
-     *
-     * This connects the adjustment to a specific assignment/history
-     * record for the employee.
-     */
     public function assignment(): BelongsTo
     {
         return $this->belongsTo(
@@ -118,25 +103,16 @@ class PayrollAdjustment extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Only active adjustments.
-     */
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_ACTIVE);
     }
 
-    /**
-     * Only inactive adjustments.
-     */
     public function scopeInactive(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_INACTIVE);
     }
 
-    /**
-     * Allowances only.
-     */
     public function scopeAllowances(Builder $query): Builder
     {
         return $query->where(
@@ -145,9 +121,6 @@ class PayrollAdjustment extends Model
         );
     }
 
-    /**
-     * Benefits only.
-     */
     public function scopeBenefits(Builder $query): Builder
     {
         return $query->where(
@@ -156,9 +129,6 @@ class PayrollAdjustment extends Model
         );
     }
 
-    /**
-     * Deductions only.
-     */
     public function scopeDeductions(Builder $query): Builder
     {
         return $query->where(
@@ -168,72 +138,56 @@ class PayrollAdjustment extends Model
     }
 
     /**
-     * Taxable adjustments.
+     * Both allowances and benefits are earnings.
      */
+    public function scopeEarnings(Builder $query): Builder
+    {
+        return $query->whereIn('adjustment_type', [
+            self::TYPE_ALLOWANCE,
+            self::TYPE_BENEFIT,
+        ]);
+    }
+
     public function scopeTaxable(Builder $query): Builder
     {
         return $query->where('taxable', true);
     }
 
-    /**
-     * Non-taxable adjustments.
-     */
     public function scopeNonTaxable(Builder $query): Builder
     {
         return $query->where('taxable', false);
     }
 
-    /**
-     * Pensionable adjustments.
-     */
     public function scopePensionable(Builder $query): Builder
     {
         return $query->where('pensionable', true);
     }
 
-    /**
-     * Non-pensionable adjustments.
-     */
     public function scopeNonPensionable(Builder $query): Builder
     {
         return $query->where('pensionable', false);
     }
 
-    /**
-     * Statutory adjustments.
-     */
     public function scopeStatutory(Builder $query): Builder
     {
         return $query->where('statutory', true);
     }
 
-    /**
-     * Non-statutory adjustments.
-     */
     public function scopeNonStatutory(Builder $query): Builder
     {
         return $query->where('statutory', false);
     }
 
-    /**
-     * Recurring adjustments.
-     */
     public function scopeRecurring(Builder $query): Builder
     {
         return $query->where('recurring', true);
     }
 
-    /**
-     * One-off adjustments.
-     */
     public function scopeOneOff(Builder $query): Builder
     {
         return $query->where('recurring', false);
     }
 
-    /**
-     * Fixed-value adjustments.
-     */
     public function scopeFixed(Builder $query): Builder
     {
         return $query->where(
@@ -242,9 +196,6 @@ class PayrollAdjustment extends Model
         );
     }
 
-    /**
-     * Percentage adjustments.
-     */
     public function scopePercentage(Builder $query): Builder
     {
         return $query->where(
@@ -253,9 +204,6 @@ class PayrollAdjustment extends Model
         );
     }
 
-    /**
-     * Percentage-of-basic adjustments.
-     */
     public function scopePercentageOfBasic(Builder $query): Builder
     {
         return $query->where(
@@ -264,22 +212,22 @@ class PayrollAdjustment extends Model
         );
     }
 
-    /**
-     * Search by name, code or description.
-     */
+    public function scopeForEmployee(
+        Builder $query,
+        int $employeeId
+    ): Builder {
+        return $query->where('employee_id', $employeeId);
+    }
+
     public function scopeSearch(
         Builder $query,
         ?string $search
     ): Builder {
-        if (!$search) {
+        if (blank($search)) {
             return $query;
         }
 
         $search = trim($search);
-
-        if ($search === '') {
-            return $query;
-        }
 
         return $query->where(function (Builder $query) use ($search) {
             $query
@@ -290,7 +238,7 @@ class PayrollAdjustment extends Model
     }
 
     /**
-     * Find adjustments that are effective on a particular date.
+     * Find adjustments effective on a given date.
      */
     public function scopeEffectiveOn(
         Builder $query,
@@ -314,7 +262,7 @@ class PayrollAdjustment extends Model
     }
 
     /**
-     * Adjustments currently available for payroll use.
+     * Active adjustments effective on a particular date.
      */
     public function scopeAvailable(
         Builder $query,
@@ -325,9 +273,6 @@ class PayrollAdjustment extends Model
             ->effectiveOn($date);
     }
 
-    /**
-     * Order adjustments for payroll/display purposes.
-     */
     public function scopeOrdered(Builder $query): Builder
     {
         return $query
@@ -361,6 +306,26 @@ class PayrollAdjustment extends Model
         return $this->isAllowance() || $this->isBenefit();
     }
 
+    public function isTaxable(): bool
+    {
+        return (bool) $this->taxable;
+    }
+
+    public function isPensionable(): bool
+    {
+        return (bool) $this->pensionable;
+    }
+
+    public function isStatutory(): bool
+    {
+        return (bool) $this->statutory;
+    }
+
+    public function isRecurring(): bool
+    {
+        return (bool) $this->recurring;
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Calculation Helpers
@@ -385,8 +350,14 @@ class PayrollAdjustment extends Model
     /**
      * Calculate the adjustment amount.
      *
-     * $baseAmount is used for generic percentage calculations.
-     * $basicSalary is used specifically for percentage_of_basic.
+     * Fixed:
+     * Uses the employee's configured amount.
+     *
+     * Percentage:
+     * Uses the supplied base amount.
+     *
+     * Percentage of basic:
+     * Uses the employee's basic salary.
      */
     public function calculateAmount(
         float $baseAmount = 0,
@@ -403,15 +374,14 @@ class PayrollAdjustment extends Model
             self::CALCULATION_PERCENTAGE_OF_BASIC =>
                 $basicSalary * ($value / 100),
 
-            default =>
-                $value,
+            default => $value,
         };
 
         return $this->applyLimits($amount);
     }
 
     /**
-     * Apply minimum and maximum limits.
+     * Apply configured minimum and maximum limits.
      */
     public function applyLimits(float $amount): float
     {
@@ -434,7 +404,7 @@ class PayrollAdjustment extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | Status / Effective-Date Helpers
+    | Status and Effective-Date Helpers
     |--------------------------------------------------------------------------
     */
 
@@ -448,36 +418,31 @@ class PayrollAdjustment extends Model
         return $this->status === self::STATUS_INACTIVE;
     }
 
-    /**
-     * Determine whether this configuration is effective today.
-     */
     public function isEffective(): bool
     {
         return $this->isEffectiveOn(now());
     }
 
     /**
-     * Determine whether this configuration is effective on a date.
+     * Check whether the adjustment is effective on a given date.
      */
     public function isEffectiveOn(
         Carbon|string|null $date = null
     ): bool {
         $date = $date
-            ? Carbon::parse($date)
-            : now();
-
-        $date = $date->startOfDay();
+            ? Carbon::parse($date)->startOfDay()
+            : now()->startOfDay();
 
         if (
-            $this->effective_from &&
-            $this->effective_from->startOfDay()->gt($date)
+            $this->effective_from !== null
+            && $this->effective_from->copy()->startOfDay()->gt($date)
         ) {
             return false;
         }
 
         if (
-            $this->effective_to &&
-            $this->effective_to->startOfDay()->lt($date)
+            $this->effective_to !== null
+            && $this->effective_to->copy()->startOfDay()->lt($date)
         ) {
             return false;
         }
@@ -485,10 +450,6 @@ class PayrollAdjustment extends Model
         return true;
     }
 
-    /**
-     * Determine whether the adjustment is available for payroll
-     * on a particular date.
-     */
     public function isAvailable(
         Carbon|string|null $date = null
     ): bool {
@@ -498,24 +459,37 @@ class PayrollAdjustment extends Model
 
     public function isExpired(): bool
     {
-        if (!$this->effective_to) {
+        if ($this->effective_to === null) {
             return false;
         }
 
         return $this->effective_to
+            ->copy()
             ->startOfDay()
             ->lt(now()->startOfDay());
     }
 
     public function isUpcoming(): bool
     {
-        if (!$this->effective_from) {
+        if ($this->effective_from === null) {
             return false;
         }
 
         return $this->effective_from
+            ->copy()
             ->startOfDay()
             ->gt(now()->startOfDay());
+    }
+
+    /**
+     * Determine whether this adjustment should be applied
+     * automatically during a recurring payroll calculation.
+     */
+    public function shouldApplyAutomatically(
+        Carbon|string|null $date = null
+    ): bool {
+        return $this->isRecurring()
+            && $this->isAvailable($date);
     }
 
     /*
@@ -591,26 +565,16 @@ class PayrollAdjustment extends Model
 
     public function getFormattedMinimumValueAttribute(): ?string
     {
-        if ($this->minimum_value === null) {
-            return null;
-        }
-
-        return number_format(
-            (float) $this->minimum_value,
-            2
-        );
+        return $this->minimum_value === null
+            ? null
+            : number_format((float) $this->minimum_value, 2);
     }
 
     public function getFormattedMaximumValueAttribute(): ?string
     {
-        if ($this->maximum_value === null) {
-            return null;
-        }
-
-        return number_format(
-            (float) $this->maximum_value,
-            2
-        );
+        return $this->maximum_value === null
+            ? null
+            : number_format((float) $this->maximum_value, 2);
     }
 
     public function getFormattedEffectiveFromAttribute(): ?string
@@ -640,7 +604,7 @@ class PayrollAdjustment extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | State Changes
+    | Lifecycle Helpers
     |--------------------------------------------------------------------------
     */
 

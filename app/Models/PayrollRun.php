@@ -33,6 +33,7 @@ class PayrollRun extends Model
     */
 
     protected $fillable = [
+        'company_id',
         'payroll_period_id',
         'run_number',
         'status',
@@ -73,6 +74,9 @@ class PayrollRun extends Model
     protected function casts(): array
     {
         return [
+            'company_id' => 'integer',
+            'payroll_period_id' => 'integer',
+
             'processing_started_at' => 'datetime',
             'processed_at' => 'datetime',
             'reviewed_at' => 'datetime',
@@ -97,6 +101,14 @@ class PayrollRun extends Model
     | Relationships
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * Company that owns this payroll run.
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
 
     /**
      * Payroll period associated with this run.
@@ -195,8 +207,7 @@ class PayrollRun extends Model
      */
     public function getCalculatedItems(): Collection
     {
-        return $this->payrollRunItems()
-            ->get();
+        return $this->payrollRunItems()->get();
     }
 
     /**

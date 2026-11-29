@@ -1,4 +1,3 @@
-
 <x-app-layout title="Payroll Run Details">
     @php
         $status = $payrollRun->status ?? 'draft';
@@ -35,37 +34,259 @@
             : '—';
 
         /*
-         * Load payroll items for this specific run if the controller
-         * has not supplied them or has supplied an empty collection.
-         */
+        |--------------------------------------------------------------------------
+        | Payroll Items
+        |--------------------------------------------------------------------------
+        */
+
         $itemsCollection = collect($items ?? []);
 
         if ($itemsCollection->isEmpty()) {
             $itemsCollection = \App\Models\PayrollRunItem::query()
                 ->where('payroll_run_id', $payrollRun->id)
+                ->with('employee')
                 ->get();
         }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Individual Deduction Breakdown
+        |--------------------------------------------------------------------------
+        | Reads the saved deduction snapshots and supports:
+        | - Indexed arrays
+        | - Named arrays
+        | - JSON strings
+        | - Collections
+        | - Objects
+        |--------------------------------------------------------------------------
+        */
+
+        $getDeductionBreakdown = function ($item) {
+            $snapshot = $item->deductions_snapshot ?? null;
+
+            if (empty($snapshot)) {
+                $snapshot = $item->deductions ?? [];
+            }
+
+            if (is_string($snapshot)) {
+                $decoded = json_decode($snapshot, true);
+                $snapshot = is_array($decoded) ? $decoded : [];
+            } elseif ($snapshot instanceof \Illuminate\Support\Collection) {
+                $snapshot = $snapshot->toArray();
+            } elseif (is_object($snapshot)) {
+                $snapshot = (array) $snapshot;
+            }
+
+            if (!is_array($snapshot)) {
+                return [];
+            }
+
+            /*
+             * Payroll adjustment deductions are normally saved as:
+             *
+             * [
+             *     [
+             *         'code' => 'SACCO',
+             *         'type' => 'deduction',
+             *         'label' => 'SACCO Contribution',
+             *         'amount' => 1000,
+             *     ],
+             * ]
+             *
+             * Therefore, when the snapshot is already a list,
+             * use the list itself.
+             */
+
+            if (array_is_list($snapshot)) {
+                $lines = $snapshot;
+            } else {
+                $lines = $snapshot['deduction_lines']
+                    ?? $snapshot['deductions']
+                    ?? $snapshot['components']
+                    ?? $snapshot['deduction_components']
+                    ?? $snapshot['employee_deductions']
+                    ?? $snapshot;
+            }
+
+            if (is_string($lines)) {
+                $decoded = json_decode($lines, true);
+                $lines = is_array($decoded) ? $decoded : [];
+            } elseif ($lines instanceof \Illuminate\Support\Collection) {
+                $lines = $lines->toArray();
+            } elseif (is_object($lines)) {
+                $lines = (array) $lines;
+            }
+
+            if (!is_array($lines)) {
+                return [];
+            }
+
+            $result = [];
+
+            foreach ($lines as $key => $line) {
+                if (is_string($line)) {
+                    $decoded = json_decode($line, true);
+
+                    if (is_array($decoded)) {
+                        $line = $decoded;
+                    }
+                }
+
+                if ($line instanceof \Illuminate\Support\Collection) {
+                    $line = $line->toArray();
+                } elseif (is_object($line)) {
+                    $line = (array) $line;
+                }
+
+                if (is_array($line)) {
+                    $type = strtolower(trim((string) ($line['type'] ?? 'deduction')));
+
+                    // Do not accidentally display earning lines as deductions.
+                    if ($type !== '' && $type !== 'deduction') {
+                        continue;
+                    }
+
+                    $name = $line['name']
+                        ?? $line['label']
+                        ?? $line['component_name']
+                        ?? $line['deduction_name']
+                        ?? $line['adjustment_name']
+                        ?? $line['title']
+                        ?? $line['description']
+                        ?? $line['code']
+                        ?? (is_string($key) ? $key : null);
+
+                    $amount = $line['amount']
+                        ?? $line['employee_amount']
+                        ?? $line['deduction_amount']
+                        ?? $line['value']
+                        ?? $line['total']
+                        ?? 0;
+                } else {
+                    $name = is_string($key) ? $key : null;
+                    $amount = $line;
+                }
+
+                $name = trim((string) $name);
+
+                $normalized = strtolower(
+                    preg_replace('/[^a-z0-9]+/i', '', $name)
+                );
+
+                // These already have dedicated statutory columns.
+                if (
+                    $name === ''
+                    || in_array($normalized, [
+                        'paye',
+                        'payetax',
+                        'nssf',
+                        'nssfdeduction',
+                        'shif',
+                        'shifdeduction',
+                        'housinglevy',
+                        'housinglevydeduction',
+                    ], true)
+                ) {
+                    continue;
+                }
+
+                $amount = (float) $amount;
+
+                if (abs($amount) > 0.00001) {
+                    $result[$name] = ($result[$name] ?? 0) + $amount;
+                }
+            }
+
+            return $result;
+        };
+
+        /*
+        |--------------------------------------------------------------------------
+        | Dynamic Deduction Columns
+        |--------------------------------------------------------------------------
+        */
+
+        $deductionColumns = [];
+
+        foreach ($itemsCollection as $payrollItem) {
+            foreach ($getDeductionBreakdown($payrollItem) as $deductionName => $deductionAmount) {
+                $deductionColumns[$deductionName] = true;
+            }
+        }
+
+        /*
+         * Legacy fallback for payroll items that do not have individual
+         * deduction snapshots.
+         */
+
+        $hasLegacyOtherDeductions = $itemsCollection->contains(
+            function ($payrollItem) use ($getDeductionBreakdown) {
+                $legacyAmount =
+                    (float) ($payrollItem->loan_deductions ?? 0)
+                    + (float) ($payrollItem->advance_deductions ?? 0)
+                    + (float) ($payrollItem->pension_deductions ?? 0)
+                    + (float) ($payrollItem->other_deductions ?? 0)
+                    + (float) ($payrollItem->unpaid_leave_deduction ?? 0);
+
+                return $legacyAmount > 0
+                    && empty($getDeductionBreakdown($payrollItem));
+            }
+        );
+
+        if ($hasLegacyOtherDeductions) {
+            $deductionColumns['Other Deductions'] = true;
+        }
+
+        $deductionColumns = array_keys($deductionColumns);
+
+        /*
+        |--------------------------------------------------------------------------
+        | Allowance Columns
+        |--------------------------------------------------------------------------
+        | These are existing payroll item fields.
+        | No new calculations are introduced here.
+        |--------------------------------------------------------------------------
+        */
+
+        $allowanceColumns = [
+            'Housing Allowance' => 'housing_allowance',
+            'Transport Allowance' => 'transport_allowance',
+            'Other Allowances' => 'other_allowances',
+            'Overtime' => 'overtime_pay',
+            'Bonus' => 'bonus',
+            'Commission' => 'commission',
+        ];
+
+        /*
+        |--------------------------------------------------------------------------
+        | Payroll Totals
+        |--------------------------------------------------------------------------
+        */
 
         $itemGross = (float) $itemsCollection->sum('gross_pay');
         $itemDeductions = (float) $itemsCollection->sum('total_deductions');
         $itemNet = (float) $itemsCollection->sum('net_pay');
 
         $employeeCount = (int) ($payrollRun->employee_count ?? 0);
+
         if ($employeeCount <= 0) {
             $employeeCount = $itemsCollection->count();
         }
 
         $grossPay = (float) ($payrollRun->gross_pay ?? 0);
+
         if ($grossPay <= 0) {
             $grossPay = $itemGross;
         }
 
         $totalDeductions = (float) ($payrollRun->total_deductions ?? 0);
+
         if ($totalDeductions <= 0) {
             $totalDeductions = $itemDeductions;
         }
 
         $netPay = (float) ($payrollRun->net_pay ?? 0);
+
         if ($netPay <= 0) {
             $netPay = $itemNet;
         }
@@ -101,6 +322,12 @@
                 'status',
                 ['calculated', 'reviewed', 'approved', 'posted']
             )->count();
+
+        /*
+        |--------------------------------------------------------------------------
+        | Workflow Permissions
+        |--------------------------------------------------------------------------
+        */
 
         $canProcess = method_exists($payrollRun, 'canProcess')
             ? $payrollRun->canProcess()
@@ -172,7 +399,6 @@
             font: inherit;
         }
 
-        /* Plain page header: no colored background, border or shadow. */
         .payroll-page .page-header {
             display: flex;
             align-items: center;
@@ -688,7 +914,7 @@
 
         .payroll-table {
             width: 100%;
-            min-width: 1120px;
+            min-width: 1500px;
             border-collapse: collapse;
         }
 
@@ -1111,7 +1337,7 @@
             </div>
         @endif
 
-        {{-- PAGE HEADER: intentionally plain, without a colored background --}}
+        {{-- PAGE HEADER --}}
         <div class="page-header">
             <div>
                 <div class="breadcrumb">
@@ -1330,6 +1556,7 @@
 
         <div class="main-grid">
             <div class="content-stack">
+
                 {{-- RUN INFORMATION --}}
                 <section class="card">
                     <div class="card-header">
@@ -1447,7 +1674,9 @@
                     <div class="card-header">
                         <div>
                             <h3 class="card-title">Employee Payroll Results</h3>
-                            <p class="card-subtitle">Earnings, statutory deductions and net pay.</p>
+                            <p class="card-subtitle">
+                                Individual earnings, statutory deductions and employee adjustment deductions.
+                            </p>
                         </div>
 
                         <span class="status-badge status-processed">
@@ -1462,13 +1691,21 @@
                                     <tr>
                                         <th>Employee</th>
                                         <th class="amount">Basic Salary</th>
-                                        <th class="amount">Allowances</th>
+
+                                        @foreach ($allowanceColumns as $allowanceLabel => $allowanceField)
+                                            <th class="amount">{{ $allowanceLabel }}</th>
+                                        @endforeach
+
                                         <th class="amount">Gross Pay</th>
                                         <th class="amount">PAYE</th>
                                         <th class="amount">NSSF</th>
                                         <th class="amount">SHIF</th>
                                         <th class="amount">Housing Levy</th>
-                                        <th class="amount">Other Deductions</th>
+
+                                        @foreach ($deductionColumns as $deductionColumn)
+                                            <th class="amount">{{ $deductionColumn }}</th>
+                                        @endforeach
+
                                         <th class="amount">Total Deductions</th>
                                         <th class="amount">Net Pay</th>
                                         <th>Status</th>
@@ -1478,20 +1715,14 @@
                                 <tbody>
                                     @foreach ($itemsCollection as $item)
                                         @php
-                                            $allowances =
-                                                (float) ($item->housing_allowance ?? 0)
-                                                + (float) ($item->transport_allowance ?? 0)
-                                                + (float) ($item->other_allowances ?? 0)
-                                                + (float) ($item->overtime_pay ?? 0)
-                                                + (float) ($item->bonus ?? 0)
-                                                + (float) ($item->commission ?? 0);
-
                                             $otherDeductions =
                                                 (float) ($item->loan_deductions ?? 0)
                                                 + (float) ($item->advance_deductions ?? 0)
                                                 + (float) ($item->pension_deductions ?? 0)
                                                 + (float) ($item->other_deductions ?? 0)
                                                 + (float) ($item->unpaid_leave_deduction ?? 0);
+
+                                            $deductionBreakdown = $getDeductionBreakdown($item);
 
                                             $employee = $item->employee ?? null;
 
@@ -1526,16 +1757,59 @@
                                                 <div class="employee-number">{{ $employeeNumber }}</div>
                                             </td>
 
-                                            <td class="amount">{{ $money($item->basic_salary ?? 0) }}</td>
-                                            <td class="amount">{{ $money($allowances) }}</td>
-                                            <td class="amount">{{ $money($item->gross_pay ?? 0) }}</td>
-                                            <td class="amount">{{ $money($item->paye ?? $item->paye_deduction ?? 0) }}</td>
-                                            <td class="amount">{{ $money($item->nssf ?? $item->nssf_deduction ?? 0) }}</td>
-                                            <td class="amount">{{ $money($item->shif ?? $item->shif_deduction ?? 0) }}</td>
-                                            <td class="amount">{{ $money($item->housing_levy ?? $item->housing_levy_deduction ?? 0) }}</td>
-                                            <td class="amount">{{ $money($otherDeductions) }}</td>
-                                            <td class="amount">{{ $money($item->total_deductions ?? 0) }}</td>
-                                            <td class="amount net-pay">{{ $money($item->net_pay ?? 0) }}</td>
+                                            <td class="amount">
+                                                {{ $money($item->basic_salary ?? 0) }}
+                                            </td>
+
+                                            @foreach ($allowanceColumns as $allowanceLabel => $allowanceField)
+                                                <td class="amount">
+                                                    {{ $money($item->{$allowanceField} ?? 0) }}
+                                                </td>
+                                            @endforeach
+
+                                            <td class="amount">
+                                                {{ $money($item->gross_pay ?? 0) }}
+                                            </td>
+
+                                            <td class="amount">
+                                                {{ $money($item->paye ?? $item->paye_deduction ?? 0) }}
+                                            </td>
+
+                                            <td class="amount">
+                                                {{ $money($item->nssf ?? $item->nssf_deduction ?? 0) }}
+                                            </td>
+
+                                            <td class="amount">
+                                                {{ $money($item->shif ?? $item->shif_deduction ?? 0) }}
+                                            </td>
+
+                                            <td class="amount">
+                                                {{ $money($item->housing_levy ?? $item->housing_levy_deduction ?? 0) }}
+                                            </td>
+
+                                            @foreach ($deductionColumns as $deductionColumn)
+                                                @php
+                                                    $deductionAmount = $deductionColumn === 'Other Deductions'
+                                                        ? (
+                                                            $deductionBreakdown[$deductionColumn]
+                                                            ?? (empty($deductionBreakdown) ? $otherDeductions : 0)
+                                                        )
+                                                        : ($deductionBreakdown[$deductionColumn] ?? 0);
+                                                @endphp
+
+                                                <td class="amount">
+                                                    {{ $money($deductionAmount) }}
+                                                </td>
+                                            @endforeach
+
+                                            <td class="amount">
+                                                {{ $money($item->total_deductions ?? 0) }}
+                                            </td>
+
+                                            <td class="amount net-pay">
+                                                {{ $money($item->net_pay ?? 0) }}
+                                            </td>
+
                                             <td>
                                                 <span class="status-badge {{ $itemStatusClass }}">
                                                     {{ ucfirst(str_replace('_', ' ', $itemStatus)) }}

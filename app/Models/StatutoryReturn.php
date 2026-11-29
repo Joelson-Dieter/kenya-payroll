@@ -205,4 +205,8 @@ class StatutoryReturn extends Model
             default => ucwords(str_replace('_', ' ', $this->status)),
         };
     }
+    public function p10Revisions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+    return $this->hasMany(P10ReturnRevision::class);
+    }
 }

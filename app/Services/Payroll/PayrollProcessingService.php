@@ -56,10 +56,31 @@ class PayrollProcessingService
         $this->validateRunForProcessing($payrollRun);
 
         return DB::transaction(function () use ($payrollRun) {
-            $payrollRun->refresh();
+            $payrollRun = PayrollRun::query()
+                ->lockForUpdate()
+                ->findOrFail($payrollRun->id);
+
             $payrollRun->load('payrollPeriod');
 
+            $this->validateRunForProcessing($payrollRun);
+
             $period = $payrollRun->payrollPeriod;
+
+            /*
+             * Never overwrite a payroll run containing posted items.
+             */
+            $hasPostedItems = PayrollRunItem::query()
+                ->where('payroll_run_id', $payrollRun->id)
+                ->where('status', PayrollRunItem::STATUS_POSTED)
+                ->exists();
+
+            if ($hasPostedItems) {
+                throw ValidationException::withMessages([
+                    'payroll_run' =>
+                        'This payroll run contains posted employee payroll '
+                        . 'items and cannot be recalculated.',
+                ]);
+            }
 
             $payrollRun->update([
                 'status' => PayrollRun::STATUS_PROCESSING,
@@ -68,9 +89,9 @@ class PayrollProcessingService
             ]);
 
             /*
-             * Remove previously calculated/reviewed items.
+             * Remove previous calculated records.
              *
-             * Posted and excluded records are protected.
+             * Excluded and posted items are protected.
              */
             PayrollRunItem::query()
                 ->where('payroll_run_id', $payrollRun->id)
@@ -82,9 +103,7 @@ class PayrollProcessingService
                 ->delete();
 
             /*
-             * Remove pension contributions that have not yet been posted.
-             *
-             * The pension_contributions table does not contain posted_at.
+             * Remove pension contributions that have not been posted.
              */
             PensionContribution::query()
                 ->where('payroll_run_id', $payrollRun->id)
@@ -95,12 +114,17 @@ class PayrollProcessingService
                 })
                 ->delete();
 
-            $employees = $this->eligibleEmployees($period);
+            /*
+             * Only process employees belonging to the payroll company's
+             * company_id.
+             */
+            $employees = $this->eligibleEmployees(
+                $period,
+                $payrollRun
+            );
 
             /*
-             * NITA is an employer liability maintained separately.
-             * It is excluded from employer contributions and total
-             * employment cost to prevent double counting.
+             * NITA is maintained separately from employee deductions.
              */
             $nitaRate = $this->applicableNitaRate($period);
 
@@ -119,6 +143,22 @@ class PayrollProcessingService
             ];
 
             foreach ($employees as $employee) {
+                /*
+                 * Do not overwrite an employee explicitly excluded
+                 * from this payroll run.
+                 */
+                $existingItem = PayrollRunItem::query()
+                    ->where('payroll_run_id', $payrollRun->id)
+                    ->where('employee_id', $employee->id)
+                    ->first();
+
+                if (
+                    $existingItem
+                    && $existingItem->status === PayrollRunItem::STATUS_EXCLUDED
+                ) {
+                    continue;
+                }
+
                 $result = $this->calculateEmployee(
                     $employee,
                     $payrollRun,
@@ -130,8 +170,12 @@ class PayrollProcessingService
                 }
 
                 $totals['employee_count']++;
+
                 $totals['gross_pay'] += $result['gross_pay'];
-                $totals['total_deductions'] += $result['total_deductions'];
+
+                $totals['total_deductions'] +=
+                    $result['total_deductions'];
+
                 $totals['net_pay'] += $result['net_pay'];
 
                 $totals['employer_contributions'] +=
@@ -146,19 +190,33 @@ class PayrollProcessingService
             $payrollRun->update([
                 'status' => PayrollRun::STATUS_PROCESSED,
                 'processed_at' => now(),
+
                 'employee_count' => $totals['employee_count'],
-                'gross_pay' => $this->money($totals['gross_pay']),
+
+                'gross_pay' => $this->money(
+                    $totals['gross_pay']
+                ),
+
                 'total_deductions' => $this->money(
                     $totals['total_deductions']
                 ),
-                'net_pay' => $this->money($totals['net_pay']),
+
+                'net_pay' => $this->money(
+                    $totals['net_pay']
+                ),
+
                 'employer_contributions' => $this->money(
                     $totals['employer_contributions']
                 ),
-                'nita_levy' => $this->money($totals['nita_levy']),
+
+                'nita_levy' => $this->money(
+                    $totals['nita_levy']
+                ),
+
                 'total_payroll_cost' => $this->money(
                     $totals['total_payroll_cost']
                 ),
+
                 'error_message' => null,
             ]);
 
@@ -179,31 +237,53 @@ class PayrollProcessingService
     ): array {
         $period = $payrollRun->payrollPeriod;
 
-        $basicSalary = $this->employeeBasicSalary($employee, $period);
+        $basicSalary = $this->employeeBasicSalary(
+            $employee,
+            $period
+        );
 
         $daysInPeriod = $this->periodDays($period);
 
-        $daysWorked = $this->calculateDaysWorked($employee, $period);
+        $daysWorked = $this->calculateDaysWorked(
+            $employee,
+            $period
+        );
 
-        $daysAbsent = max(0, $daysInPeriod - $daysWorked);
+        $daysAbsent = max(
+            0,
+            $daysInPeriod - $daysWorked
+        );
 
-        $adjustments = $this->employeeAdjustments($employee, $period);
+        $adjustments = $this->employeeAdjustments(
+            $employee,
+            $period
+        );
 
         $adjustmentTotals = $this->calculateAdjustments(
             $adjustments,
-            $basicSalary
+            $basicSalary,
+            $period
         );
 
         /*
          * Earnings.
          */
         $housingAllowance = $adjustmentTotals['housing_allowance'];
+
         $transportAllowance = $adjustmentTotals['transport_allowance'];
+
         $otherAllowances = $adjustmentTotals['other_allowances'];
+
         $overtimePay = $adjustmentTotals['overtime_pay'];
+
         $bonus = $adjustmentTotals['bonus'];
+
         $commission = $adjustmentTotals['commission'];
 
+        /*
+         * Gross pay includes all calculated earnings, including
+         * recurring and non-recurring overtime.
+         */
         $grossPay = $this->money(
             $basicSalary
             + $housingAllowance
@@ -215,7 +295,20 @@ class PayrollProcessingService
         );
 
         /*
+         * Pensionable earnings are not automatically equal to gross pay.
+         *
+         * Basic salary is included. Additional earnings are included only
+         * when their payroll adjustment is configured as pensionable.
+         */
+        $pensionableEarnings = $this->money(
+            $basicSalary
+            + ($adjustmentTotals['pensionable_adjustments_total'] ?? 0)
+        );
+
+        /*
          * NSSF.
+         *
+         * Existing NSSF calculation continues to use gross pay.
          */
         $nssf = $this->calculateNssf(
             $employee,
@@ -224,10 +317,13 @@ class PayrollProcessingService
         );
 
         $employeeNssf = $this->money($nssf['employee']);
+
         $employerNssf = $this->money($nssf['employer']);
 
         /*
          * SHIF.
+         *
+         * Existing SHIF calculation continues to use gross pay.
          */
         $shif = $this->calculateShif(
             $employee,
@@ -237,22 +333,38 @@ class PayrollProcessingService
 
         /*
          * Housing Levy.
+         *
+         * Exclude only overtime assignments explicitly marked
+         * as non-recurring. This does not reduce gross pay.
          */
+        $irregularOvertimePay = $this->money(
+            $adjustmentTotals['irregular_overtime_pay'] ?? 0
+        );
+
+        $housingLevyBase = $this->money(
+            max(0, $grossPay - $irregularOvertimePay)
+        );
+
         $housingLevy = $this->calculateHousingLevy(
             $employee,
-            $grossPay,
+            $housingLevyBase,
             $period
         );
 
-        $employeeHousingLevy = $this->money($housingLevy['employee']);
-        $employerHousingLevy = $this->money($housingLevy['employer']);
+        $employeeHousingLevy = $this->money(
+            $housingLevy['employee']
+        );
+
+        $employerHousingLevy = $this->money(
+            $housingLevy['employer']
+        );
 
         /*
          * Pension.
          */
         $pensionResult = $this->calculatePension(
             $employee,
-            $grossPay,
+            $pensionableEarnings,
             $period,
             $payrollRun
         );
@@ -267,19 +379,19 @@ class PayrollProcessingService
 
         $taxDeductiblePension = $this->money(
             $pensionResult['tax_deductible_amount']
-            ?? min($employeePension, self::MAX_PENSION_DEDUCTION)
+            ?? min(
+                $employeePension,
+                self::MAX_PENSION_DEDUCTION
+            )
         );
 
         /*
          * HELB and other employee deductions.
-         *
-         * Employee payroll adjustments of type "deduction" are calculated
-         * separately and included in other_deductions and the detailed
-         * deduction snapshot saved on the payroll item.
          */
         $helb = $this->calculateHelb($employee);
 
         $loanDeductions = 0.00;
+
         $advanceDeductions = 0.00;
 
         $deductionLines = $adjustmentTotals['deduction_lines'] ?? [];
@@ -305,6 +417,9 @@ class PayrollProcessingService
             ];
         }
 
+        /*
+         * Employee adjustment deductions, including SACCO.
+         */
         $adjustmentDeductions = $this->money(
             $adjustmentTotals['adjustment_deductions_total'] ?? 0
         );
@@ -328,18 +443,14 @@ class PayrollProcessingService
         );
 
         /*
-        |--------------------------------------------------------------------------
-        | Taxable Pay — PAYE Calculation
-        |--------------------------------------------------------------------------
-        |
-        | The calculation deducts employee NSSF, SHIF, employee Housing
-        | Levy and qualifying pension contributions before applying PAYE.
-        *
-        * Adjustment deductions such as SACCO are not subtracted from
-        * taxable pay here. They are accounted for in the net-pay
-        * calculation below.
-        */
-
+         * Taxable pay.
+         *
+         * Overtime remains in gross pay and therefore remains included
+         * in taxable earnings.
+         *
+         * SACCO and ordinary voluntary deductions are not deducted
+         * from taxable pay by this calculation.
+         */
         $deductibleNssfAndPension = min(
             $this->money(
                 $employeeNssf + $taxDeductiblePension
@@ -366,9 +477,12 @@ class PayrollProcessingService
             $period
         );
 
-        $insuranceRelief = $this->insuranceRelief($employee);
+        $insuranceRelief = $this->insuranceRelief(
+            $employee
+        );
 
         $pensionRelief = 0.00;
+
         $otherReliefs = 0.00;
 
         /*
@@ -386,8 +500,8 @@ class PayrollProcessingService
         /*
          * Total employee deductions.
          *
-         * Each deduction is included once. Other adjustment deductions
-         * are already included in $otherDeductions.
+         * Adjustment deductions are included once through
+         * $otherDeductions.
          */
         $totalDeductions = $this->money(
             $paye
@@ -406,7 +520,7 @@ class PayrollProcessingService
         /*
          * Employer contributions.
          *
-         * NITA is stored separately and excluded from this total.
+         * NITA is stored separately on the payroll run.
          */
         $otherEmployerContributions = 0.00;
 
@@ -434,15 +548,18 @@ class PayrollProcessingService
         }
 
         if ($unpaidLeaveDeduction > 0) {
-            $calculationNotes[] = 'Unpaid leave deduction applied.';
+            $calculationNotes[] =
+                'Unpaid leave deduction applied.';
         }
 
         if ($employeePension > 0) {
-            $calculationNotes[] = 'Employee pension contribution applied.';
+            $calculationNotes[] =
+                'Employee pension contribution applied.';
         }
 
         if ($helb > 0) {
-            $calculationNotes[] = 'HELB deduction applied.';
+            $calculationNotes[] =
+                'HELB deduction applied.';
         }
 
         if ($adjustmentDeductions > 0) {
@@ -450,8 +567,19 @@ class PayrollProcessingService
                 'Employee payroll adjustment deductions applied.';
         }
 
+        if ($overtimePay > 0) {
+            $calculationNotes[] =
+                'Employee overtime earnings applied.';
+        }
+
+        if ($irregularOvertimePay > 0) {
+            $calculationNotes[] =
+                'Non-recurring overtime excluded from the Housing Levy base.';
+        }
+
         if ($shif > 0) {
-            $calculationNotes[] = 'SHIF contribution applied.';
+            $calculationNotes[] =
+                'SHIF contribution applied.';
         }
 
         if ($nitaPerEmployee > 0) {
@@ -459,8 +587,22 @@ class PayrollProcessingService
                 'NITA employer levy applied separately.';
         }
 
+        $notes = implode(' ', $calculationNotes);
+
         /*
-         * Create/update payroll item.
+         * Deduction snapshot.
+         */
+        $deductionsSnapshot = array_values(
+            array_filter(
+                $deductionLines,
+                fn ($line) =>
+                    isset($line['label'], $line['amount'])
+                    && (float) $line['amount'] > 0
+            )
+        );
+
+        /*
+         * Create or update payroll item.
          */
         PayrollRunItem::updateOrCreate(
             [
@@ -476,12 +618,15 @@ class PayrollProcessingService
                 'days_absent' => $daysAbsent,
 
                 'basic_salary' => $basicSalary,
+
                 'housing_allowance' => $housingAllowance,
                 'transport_allowance' => $transportAllowance,
                 'other_allowances' => $otherAllowances,
+
                 'overtime_pay' => $overtimePay,
                 'bonus' => $bonus,
                 'commission' => $commission,
+
                 'gross_pay' => $grossPay,
 
                 'taxable_pay' => $taxablePay,
@@ -497,11 +642,8 @@ class PayrollProcessingService
                 'pension_deductions' => $employeePension,
                 'other_deductions' => $otherDeductions,
 
-                /*
-                 * Detailed named deductions for payslip generation.
-                 * This requires the deductions JSON column migration.
-                 */
-                'deductions' => array_values($deductionLines),
+                'deductions' => $deductionsSnapshot,
+                'deductions_snapshot' => $deductionsSnapshot,
 
                 'unpaid_leave_deduction' => $unpaidLeaveDeduction,
 
@@ -511,10 +653,13 @@ class PayrollProcessingService
                 'employer_nssf' => $employerNssf,
                 'employer_housing_levy' => $employerHousingLevy,
                 'employer_pension' => $employerPension,
+
                 'other_employer_contributions' =>
                     $otherEmployerContributions,
+
                 'total_employer_contributions' =>
                     $totalEmployerContributions,
+
                 'total_employment_cost' => $totalEmploymentCost,
 
                 'personal_relief' => $personalRelief,
@@ -522,34 +667,49 @@ class PayrollProcessingService
                 'other_reliefs' => $otherReliefs,
 
                 'status' => PayrollRunItem::STATUS_CALCULATED,
+
                 'is_payable' => $isPayable,
-                'notes' => implode(' ', $calculationNotes),
-                'calculation_notes' => implode(' ', $calculationNotes),
+
+                'notes' => $notes,
+                'calculation_notes' => $notes,
             ]
         );
 
         /*
          * Store pension contribution separately.
+         *
+         * The stored pensionable earnings are the actual pension base,
+         * not the employee's gross pay.
          */
         if ($employeePension > 0 || $employerPension > 0) {
             $this->storePensionContribution(
                 $employee,
                 $payrollRun,
                 $pensionResult,
-                $grossPay
+                $pensionableEarnings
             );
         }
 
         return [
             'is_payable' => $isPayable,
+
             'gross_pay' => $grossPay,
+
             'total_deductions' => $totalDeductions,
+
             'net_pay' => $netPay,
+
             'employer_nssf' => $employerNssf,
+
             'employer_housing_levy' => $employerHousingLevy,
+
             'employer_pension' => $employerPension,
+
             'nita_levy' => $nitaPerEmployee,
-            'total_employer_contributions' => $totalEmployerContributions,
+
+            'total_employer_contributions' =>
+                $totalEmployerContributions,
+
             'total_employment_cost' => $totalEmploymentCost,
         ];
     }
@@ -565,6 +725,17 @@ class PayrollProcessingService
         float $grossPay,
         PayrollPeriod $period
     ): array {
+        /*
+         * Employees with zero or negative gross earnings
+         * must not receive NSSF contributions.
+         */
+        if ($grossPay <= 0) {
+            return [
+                'employee' => 0.00,
+                'employer' => 0.00,
+            ];
+        }
+
         try {
             $result = $this->nssfCalculationService->calculate(
                 $grossPay,
@@ -586,6 +757,7 @@ class PayrollProcessingService
                     ?? $result['employee_contribution']
                     ?? 0
                 ),
+
                 'employer' => $this->money(
                     $result['employer']
                     ?? $result['employer_contribution']
@@ -675,6 +847,7 @@ class PayrollProcessingService
                     ?? $result['amount']
                     ?? 0
                 ),
+
                 'employer' => $this->money(
                     $result['employer']
                     ?? $result['employer_contribution']
@@ -683,7 +856,8 @@ class PayrollProcessingService
             ];
         } catch (\Throwable $e) {
             throw ValidationException::withMessages([
-                'housing_levy' => 'Housing Levy calculation failed for '
+                'housing_levy' =>
+                    'Housing Levy calculation failed for '
                     . $this->employeeName($employee)
                     . ': '
                     . $e->getMessage(),
@@ -702,7 +876,11 @@ class PayrollProcessingService
     ): ?NitaRate {
         return NitaRate::query()
             ->where('is_active', true)
-            ->whereDate('effective_from', '<=', $period->end_date)
+            ->whereDate(
+                'effective_from',
+                '<=',
+                $period->end_date
+            )
             ->where(function ($query) use ($period) {
                 $query
                     ->whereNull('effective_to')
@@ -724,14 +902,14 @@ class PayrollProcessingService
 
     protected function calculatePension(
         Employee $employee,
-        float $grossPay,
+        float $pensionableEarnings,
         PayrollPeriod $period,
         PayrollRun $payrollRun
     ): array {
         try {
             $result = $this->pensionService->calculate(
                 $employee,
-                $grossPay,
+                $pensionableEarnings,
                 $period,
                 $payrollRun
             );
@@ -742,19 +920,25 @@ class PayrollProcessingService
                 return [
                     'employee_contribution' => $amount,
                     'employer_contribution' => 0.00,
-                    'pensionable_earnings' => $grossPay,
+
+                    'pensionable_earnings' => $pensionableEarnings,
+
                     'employee_contribution_type' => null,
                     'employee_contribution_rate' => null,
+
                     'employer_contribution_type' => null,
                     'employer_contribution_rate' => null,
+
                     'tax_deductible_amount' => min(
                         $amount,
                         self::MAX_PENSION_DEDUCTION
                     ),
+
                     'non_deductible_amount' => max(
                         0,
                         $amount - self::MAX_PENSION_DEDUCTION
                     ),
+
                     'pension_scheme_id' => null,
                     'employee_pension_enrollment_id' => null,
                 ];
@@ -766,24 +950,31 @@ class PayrollProcessingService
                     ?? $result['employee_amount']
                     ?? 0
                 ),
+
                 'employer_contribution' => $this->money(
                     $result['employer_contribution']
                     ?? $result['employer_amount']
                     ?? 0
                 ),
+
                 'pensionable_earnings' => $this->money(
                     $result['pensionable_earnings']
                     ?? $result['pensionable_salary']
-                    ?? $grossPay
+                    ?? $pensionableEarnings
                 ),
+
                 'employee_contribution_type' =>
                     $result['employee_contribution_type'] ?? null,
+
                 'employee_contribution_rate' =>
                     $result['employee_contribution_rate'] ?? null,
+
                 'employer_contribution_type' =>
                     $result['employer_contribution_type'] ?? null,
+
                 'employer_contribution_rate' =>
                     $result['employer_contribution_rate'] ?? null,
+
                 'tax_deductible_amount' => $this->money(
                     $result['tax_deductible_amount']
                     ?? min(
@@ -795,18 +986,23 @@ class PayrollProcessingService
                         self::MAX_PENSION_DEDUCTION
                     )
                 ),
+
                 'non_deductible_amount' => $this->money(
                     $result['non_deductible_amount'] ?? 0
                 ),
+
                 'pension_scheme_id' =>
                     $result['pension_scheme_id']
                     ?? $result['scheme_id']
                     ?? null,
+
                 'employee_pension_enrollment_id' =>
                     $result['employee_pension_enrollment_id']
                     ?? $result['enrollment_id']
                     ?? null,
+
                 'scheme' => $result['scheme'] ?? null,
+
                 'enrollment' => $result['enrollment'] ?? null,
             ];
         } catch (\Throwable $e) {
@@ -820,13 +1016,18 @@ class PayrollProcessingService
                 return [
                     'employee_contribution' => 0.00,
                     'employer_contribution' => 0.00,
-                    'pensionable_earnings' => $grossPay,
+
+                    'pensionable_earnings' => $pensionableEarnings,
+
                     'employee_contribution_type' => null,
                     'employee_contribution_rate' => null,
+
                     'employer_contribution_type' => null,
                     'employer_contribution_rate' => null,
+
                     'tax_deductible_amount' => 0.00,
                     'non_deductible_amount' => 0.00,
+
                     'pension_scheme_id' => null,
                     'employee_pension_enrollment_id' => null,
                 ];
@@ -933,9 +1134,12 @@ class PayrollProcessingService
             }
 
             $paye -= $insuranceRelief;
+
             $paye -= $pensionRelief;
 
-            return $this->money(max(0, $paye));
+            return $this->money(
+                max(0, $paye)
+            );
         } catch (\Throwable $e) {
             throw ValidationException::withMessages([
                 'paye' => 'PAYE calculation failed for '
@@ -971,7 +1175,12 @@ class PayrollProcessingService
             return 0.00;
         }
 
-        if (method_exists($this->payeCalculationService, 'getPersonalRelief')) {
+        if (
+            method_exists(
+                $this->payeCalculationService,
+                'getPersonalRelief'
+            )
+        ) {
             return $this->money(
                 $this->payeCalculationService->getPersonalRelief(
                     $period->end_date
@@ -1022,9 +1231,8 @@ class PayrollProcessingService
         int $daysInPeriod
     ): float {
         /*
-         * Joining or leaving during a payroll period affects days worked
-         * but is not treated as unpaid leave. A dedicated leave module
-         * can later provide actual unpaid leave days.
+         * Joining or leaving during a payroll period affects days worked,
+         * but is not automatically treated as unpaid leave.
          */
         return 0.00;
     }
@@ -1036,9 +1244,22 @@ class PayrollProcessingService
     */
 
     protected function eligibleEmployees(
-        PayrollPeriod $period
+        PayrollPeriod $period,
+        PayrollRun $payrollRun
     ): Collection {
+        $companyId = $payrollRun->getAttribute('company_id')
+            ?? $period->getAttribute('company_id');
+
+        if (! $companyId) {
+            throw ValidationException::withMessages([
+                'payroll_run' =>
+                    'The payroll run or payroll period must be linked '
+                    . 'to a company before employees can be processed.',
+            ]);
+        }
+
         return Employee::query()
+            ->where('company_id', $companyId)
             ->where('status', 'active')
             ->where(function ($query) use ($period) {
                 $query
@@ -1115,7 +1336,9 @@ class PayrollProcessingService
             }
         }
 
-        return $this->money($employee->getAttribute('basic_salary'));
+        return $this->money(
+            $employee->getAttribute('basic_salary')
+        );
     }
 
     /*
@@ -1129,6 +1352,7 @@ class PayrollProcessingService
         PayrollPeriod $period
     ): int {
         $start = Carbon::parse($period->start_date);
+
         $end = Carbon::parse($period->end_date);
 
         $employmentDate = $employee->getAttribute('employment_date');
@@ -1167,7 +1391,9 @@ class PayrollProcessingService
     protected function periodDays(PayrollPeriod $period): int
     {
         return (int) Carbon::parse($period->start_date)
-            ->diffInDays(Carbon::parse($period->end_date)) + 1;
+            ->diffInDays(
+                Carbon::parse($period->end_date)
+            ) + 1;
     }
 
     /*
@@ -1213,16 +1439,31 @@ class PayrollProcessingService
 
     protected function calculateAdjustments(
         Collection $adjustments,
-        float $basicSalary
+        float $basicSalary,
+        PayrollPeriod $period
     ): array {
         $totals = [
             'housing_allowance' => 0.00,
             'transport_allowance' => 0.00,
             'other_allowances' => 0.00,
             'overtime_pay' => 0.00,
+
+            /*
+             * Tracks only overtime whose employee-specific assignment
+             * is marked as non-recurring.
+             */
+            'irregular_overtime_pay' => 0.00,
+
             'bonus' => 0.00,
             'commission' => 0.00,
+
             'adjustment_deductions_total' => 0.00,
+
+            /*
+             * Only earnings marked pensionable contribute to this total.
+             */
+            'pensionable_adjustments_total' => 0.00,
+
             'deduction_lines' => [],
         ];
 
@@ -1233,8 +1474,41 @@ class PayrollProcessingService
                 continue;
             }
 
+            /*
+             * Ignore inactive master adjustments.
+             */
+            if (
+                strtolower((string) $master->getAttribute('status'))
+                !== 'active'
+            ) {
+                continue;
+            }
+
+            /*
+             * Ignore master adjustments outside their effective dates.
+             */
+            $masterEffectiveFrom = $master->getAttribute('effective_from');
+
+            $masterEffectiveTo = $master->getAttribute('effective_to');
+
+            if (
+                $masterEffectiveFrom
+                && Carbon::parse($masterEffectiveFrom)
+                    ->greaterThan(Carbon::parse($period->end_date))
+            ) {
+                continue;
+            }
+
+            if (
+                $masterEffectiveTo
+                && Carbon::parse($masterEffectiveTo)
+                    ->lessThan(Carbon::parse($period->start_date))
+            ) {
+                continue;
+            }
+
             $adjustmentType = strtolower(
-                (string) ($master->adjustment_type ?? '')
+                (string) $master->getAttribute('adjustment_type')
             );
 
             if (! in_array(
@@ -1246,13 +1520,23 @@ class PayrollProcessingService
             }
 
             $calculationType = strtolower(
-                (string) ($master->calculation_type ?? 'fixed')
+                (string) (
+                    $master->getAttribute('calculation_type') ?? 'fixed'
+                )
             );
 
             $employeeAmount = $adjustment->getAttribute('amount');
+
             $employeeRate = $adjustment->getAttribute('rate');
+
             $defaultValue = $master->getAttribute('default_value');
 
+            /*
+             * Calculate the raw amount first.
+             *
+             * Percentage calculations use the employee's assigned rate.
+             * Fixed calculations use the employee's assigned amount.
+             */
             if (in_array(
                 $calculationType,
                 ['percentage', 'percentage_of_basic'],
@@ -1260,25 +1544,51 @@ class PayrollProcessingService
             )) {
                 $rate = $employeeRate !== null
                     ? (float) $employeeRate
-                    : (float) $defaultValue;
+                    : (float) ($defaultValue ?? 0);
 
-                $amount = $basicSalary * ($rate / 100);
+                $rawAmount = $basicSalary * ($rate / 100);
             } else {
-                $amount = $employeeAmount !== null
+                $rawAmount = $employeeAmount !== null
                     ? (float) $employeeAmount
-                    : (float) $defaultValue;
+                    : (float) ($defaultValue ?? 0);
             }
 
+            /*
+             * A zero or negative raw amount means no adjustment was assigned.
+             * Skip it BEFORE applying minimum_value.
+             *
+             * This prevents an unassigned OVERTIME adjustment with a
+             * minimum_value of KSh 50 from creating an automatic KSh 50
+             * overtime payment.
+             *
+             * A SACCO assignment with a null amount still uses its master
+             * default_value, such as KSh 1,000.
+             */
+            if ($rawAmount <= 0) {
+                continue;
+            }
+
+            $amount = $rawAmount;
+
+            /*
+             * Apply configured limits only to positive amounts.
+             */
             $minimum = $master->getAttribute('minimum_value');
 
             if ($minimum !== null) {
-                $amount = max($amount, (float) $minimum);
+                $amount = max(
+                    $amount,
+                    (float) $minimum
+                );
             }
 
             $maximum = $master->getAttribute('maximum_value');
 
             if ($maximum !== null) {
-                $amount = min($amount, (float) $maximum);
+                $amount = min(
+                    $amount,
+                    (float) $maximum
+                );
             }
 
             $amount = $this->money($amount);
@@ -1287,15 +1597,20 @@ class PayrollProcessingService
                 continue;
             }
 
-            $name = trim((string) $master->getAttribute('name'));
-            $code = trim((string) $master->getAttribute('code'));
+            $name = trim(
+                (string) $master->getAttribute('name')
+            );
+
+            $code = trim(
+                (string) $master->getAttribute('code')
+            );
 
             $label = $name !== ''
                 ? $name
                 : ($code !== '' ? $code : 'Payroll Adjustment');
 
             /*
-             * Keep deductions separate from gross earnings.
+             * Employee deductions, including SACCO.
              */
             if ($adjustmentType === 'deduction') {
                 $totals['adjustment_deductions_total'] += $amount;
@@ -1303,13 +1618,29 @@ class PayrollProcessingService
                 $totals['deduction_lines'][] = [
                     'label' => $label,
                     'amount' => $amount,
+                    'code' => $code !== '' ? $code : null,
+                    'type' => 'deduction',
                 ];
 
                 continue;
             }
 
             /*
-             * Preserve the existing earning classification.
+             * Determine whether this earning is pensionable.
+             */
+            $pensionableValue = $master->getAttribute('pensionable');
+
+            $isPensionable = filter_var(
+                $pensionableValue,
+                FILTER_VALIDATE_BOOLEAN
+            );
+
+            if ($isPensionable) {
+                $totals['pensionable_adjustments_total'] += $amount;
+            }
+
+            /*
+             * Classify earnings for payroll item storage.
              */
             $identifier = strtolower(
                 implode(' ', array_filter([
@@ -1321,6 +1652,7 @@ class PayrollProcessingService
 
             if (str_contains($identifier, 'housing')) {
                 $totals['housing_allowance'] += $amount;
+
                 continue;
             }
 
@@ -1329,21 +1661,36 @@ class PayrollProcessingService
                 || str_contains($identifier, 'travel')
             ) {
                 $totals['transport_allowance'] += $amount;
+
                 continue;
             }
 
             if (str_contains($identifier, 'overtime')) {
+                /*
+                 * All overtime is included in gross pay.
+                 */
                 $totals['overtime_pay'] += $amount;
+
+                /*
+                 * Only explicitly non-recurring overtime is excluded
+                 * from the Housing Levy base.
+                 */
+                if (! (bool) $adjustment->getAttribute('recurring')) {
+                    $totals['irregular_overtime_pay'] += $amount;
+                }
+
                 continue;
             }
 
             if (str_contains($identifier, 'bonus')) {
                 $totals['bonus'] += $amount;
+
                 continue;
             }
 
             if (str_contains($identifier, 'commission')) {
                 $totals['commission'] += $amount;
+
                 continue;
             }
 
@@ -1355,11 +1702,15 @@ class PayrollProcessingService
             'transport_allowance',
             'other_allowances',
             'overtime_pay',
+            'irregular_overtime_pay',
             'bonus',
             'commission',
             'adjustment_deductions_total',
+            'pensionable_adjustments_total',
         ] as $key) {
-            $totals[$key] = $this->money($totals[$key]);
+            $totals[$key] = $this->money(
+                $totals[$key]
+            );
         }
 
         return $totals;
@@ -1375,7 +1726,7 @@ class PayrollProcessingService
         Employee $employee,
         PayrollRun $payrollRun,
         array $pensionResult,
-        float $grossPay
+        float $pensionableEarnings
     ): void {
         $employeeContribution = $this->money(
             $pensionResult['employee_contribution'] ?? 0
@@ -1386,10 +1737,14 @@ class PayrollProcessingService
         );
 
         $pensionableEarnings = $this->money(
-            $pensionResult['pensionable_earnings'] ?? $grossPay
+            $pensionResult['pensionable_earnings']
+            ?? $pensionableEarnings
         );
 
-        if ($employeeContribution <= 0 && $employerContribution <= 0) {
+        if (
+            $employeeContribution <= 0
+            && $employerContribution <= 0
+        ) {
             return;
         }
 
@@ -1435,12 +1790,18 @@ class PayrollProcessingService
 
         $taxDeductibleAmount = $this->money(
             $pensionResult['tax_deductible_amount']
-            ?? min($employeeContribution, self::MAX_PENSION_DEDUCTION)
+            ?? min(
+                $employeeContribution,
+                self::MAX_PENSION_DEDUCTION
+            )
         );
 
         $nonDeductibleAmount = $this->money(
             $pensionResult['non_deductible_amount']
-            ?? max(0, $employeeContribution - $taxDeductibleAmount)
+            ?? max(
+                0,
+                $employeeContribution - $taxDeductibleAmount
+            )
         );
 
         PensionContribution::updateOrCreate(
@@ -1452,22 +1813,39 @@ class PayrollProcessingService
                 'employee_pension_enrollment_id' => $enrollmentId,
                 'pension_scheme_id' => $schemeId,
                 'payroll_period_id' => $payrollRun->payroll_period_id,
+
                 'pensionable_earnings' => $pensionableEarnings,
-                'employee_contribution_type' => $employeeContributionType,
-                'employee_contribution_rate' => $employeeContributionRate,
-                'employer_contribution_type' => $employerContributionType,
-                'employer_contribution_rate' => $employerContributionRate,
+
+                'employee_contribution_type' =>
+                    $employeeContributionType,
+
+                'employee_contribution_rate' =>
+                    $employeeContributionRate,
+
+                'employer_contribution_type' =>
+                    $employerContributionType,
+
+                'employer_contribution_rate' =>
+                    $employerContributionRate,
+
                 'employee_contribution' => $employeeContribution,
+
                 'employer_contribution' => $employerContribution,
+
                 'total_contribution' => $this->money(
                     $employeeContribution + $employerContribution
                 ),
+
                 'tax_deductible_amount' => $taxDeductibleAmount,
+
                 'non_deductible_amount' => $nonDeductibleAmount,
+
                 'status' => 'calculated',
+
                 'contribution_date' => Carbon::parse(
                     $payrollRun->payrollPeriod->end_date
                 )->toDateString(),
+
                 'notes' => 'Generated during payroll processing.',
             ]
         );

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Asset;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeeSalaryStructure;
@@ -156,6 +157,68 @@ class DashboardController extends Controller
             $activeEmployees - $assignedEmployees,
             0
         );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Asset management dashboard
+        |--------------------------------------------------------------------------
+        |
+        | Asset figures are strictly scoped to the authenticated user's
+        | company. Unlike the payroll company context above, this section
+        | never falls back to another active company.
+        |
+        */
+
+        $assetCompanyId = $user?->company_id;
+
+        $assetRecords = $assetCompanyId
+            ? Asset::query()
+                ->where('company_id', $assetCompanyId)
+                ->get([
+                    'id',
+                    'current_value',
+                    'total_quantity',
+                    'available_quantity',
+                    'assigned_quantity',
+                    'maintenance_quantity',
+                    'damaged_quantity',
+                    'disposed_quantity',
+                ])
+            : collect();
+
+        $totalAssetRecords = $assetRecords->count();
+
+        $totalAssetQuantity = (int) $assetRecords->sum(
+            fn ($asset) => (int) $asset->total_quantity
+        );
+
+        $availableAssetQuantity = (int) $assetRecords->sum(
+            fn ($asset) => (int) $asset->available_quantity
+        );
+
+        $assignedAssetQuantity = (int) $assetRecords->sum(
+            fn ($asset) => (int) $asset->assigned_quantity
+        );
+
+        $maintenanceAssetQuantity = (int) $assetRecords->sum(
+            fn ($asset) => (int) $asset->maintenance_quantity
+        );
+
+        $damagedAssetQuantity = (int) $assetRecords->sum(
+            fn ($asset) => (int) $asset->damaged_quantity
+        );
+
+        $disposedAssetQuantity = (int) $assetRecords->sum(
+            fn ($asset) => (int) $asset->disposed_quantity
+        );
+
+        $totalAssetCurrentValue = (float) $assetRecords->sum(
+            fn ($asset) => (float) $asset->total_current_value
+        );
+
+        $assetsRoute = Route::has('assets.index')
+            ? route('assets.index')
+            : null;
 
         /*
         |--------------------------------------------------------------------------
@@ -832,6 +895,19 @@ class DashboardController extends Controller
 
         return view('dashboard', compact(
             'company',
+
+            // Asset management dashboard figures.
+            'totalAssetRecords',
+            'totalAssetQuantity',
+            'availableAssetQuantity',
+            'assignedAssetQuantity',
+            'maintenanceAssetQuantity',
+            'damagedAssetQuantity',
+            'disposedAssetQuantity',
+            'totalAssetCurrentValue',
+            'assetsRoute',
+
+            // Workforce and salary structures.
             'totalEmployees',
             'activeEmployees',
             'inactiveEmployees',
@@ -839,12 +915,16 @@ class DashboardController extends Controller
             'activeSalaryStructures',
             'assignedEmployees',
             'employeesWithoutSalaryStructure',
+
+            // Payroll runs and periods.
             'allRuns',
             'payrollRunCount',
             'runsByPeriod',
             'availablePeriods',
             'latestPayrollRun',
             'latestPayrollItems',
+
+            // Payroll totals.
             'grossPayroll',
             'totalDeductions',
             'netPayroll',
@@ -854,6 +934,8 @@ class DashboardController extends Controller
             'payrollStatusLabel',
             'currentPeriod',
             'currentPeriodLabel',
+
+            // Deduction figures and chart.
             'payeDeductions',
             'nssfDeductions',
             'shifDeductions',
@@ -867,6 +949,8 @@ class DashboardController extends Controller
             'donutRadius',
             'donutCircumference',
             'donutSegments',
+
+            // Year-to-date and monthly payroll.
             'dashboardYear',
             'yearRuns',
             'ytdGross',
@@ -876,13 +960,19 @@ class DashboardController extends Controller
             'ytdEmployerCost',
             'monthlyPayroll',
             'chartMax',
+
+            // Company setup.
             'companyChecks',
             'companyCompleted',
             'companySetupTotal',
             'companySetupPercentage',
             'attentionCount',
+
+            // Payroll workflow.
             'currentWorkflowStep',
             'workflowSteps',
+
+            // Dashboard routes.
             'companyRoute',
             'employeeRoute',
             'salaryStructureRoute',
@@ -897,6 +987,8 @@ class DashboardController extends Controller
             'statutoryReportRoute',
             'payrollHistoryRoute',
             'statutoryModules',
+
+            // Currency formatter.
             'money'
         ));
     }

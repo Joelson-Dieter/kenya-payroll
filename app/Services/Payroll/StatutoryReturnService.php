@@ -2,6 +2,7 @@
 
 namespace App\Services\Payroll;
 
+use App\Models\Company;
 use App\Models\NitaRate;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollRun;
@@ -52,9 +53,6 @@ class StatutoryReturnService
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Generate all supported statutory returns for a payroll run.
-     */
     public function generateForPayrollRun(
         PayrollRun $payrollRun
     ): Collection {
@@ -82,11 +80,6 @@ class StatutoryReturnService
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Generate a statutory return for a payroll run.
-     *
-     * This is the main method used by the controller.
-     */
     public function generateReturn(
         PayrollRun $payrollRun,
         string $returnType
@@ -97,9 +90,6 @@ class StatutoryReturnService
         );
     }
 
-    /**
-     * Generate a statutory return.
-     */
     public function generate(
         PayrollRun $payrollRun,
         string $returnType
@@ -111,31 +101,19 @@ class StatutoryReturnService
             $payrollRun,
             $returnType
         ) {
-            /*
-             * Resolve the company through:
-             *
-             * PayrollRun
-             *     ↓
-             * createdBy
-             *     ↓
-             * User
-             *     ↓
-             * company
-             */
             $companyId = $this->resolveCompanyId($payrollRun);
 
             $existing = StatutoryReturn::query()
-                ->where(
-                    'payroll_run_id',
-                    $payrollRun->id
-                )
-                ->where(
-                    'return_type',
-                    $returnType
-                )
+                ->where('payroll_run_id', $payrollRun->id)
+                ->where('return_type', $returnType)
                 ->first();
 
             if ($existing) {
+                $this->ensureReturnBelongsToCompany(
+                    $existing,
+                    $companyId
+                );
+
                 return $existing;
             }
 
@@ -249,9 +227,6 @@ class StatutoryReturnService
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Regenerate an existing statutory return.
-     */
     public function regenerate(
         PayrollRun $payrollRun,
         string $returnType
@@ -266,14 +241,9 @@ class StatutoryReturnService
             $companyId = $this->resolveCompanyId($payrollRun);
 
             $return = StatutoryReturn::query()
-                ->where(
-                    'payroll_run_id',
-                    $payrollRun->id
-                )
-                ->where(
-                    'return_type',
-                    $returnType
-                )
+                ->where('payroll_run_id', $payrollRun->id)
+                ->where('return_type', $returnType)
+                ->lockForUpdate()
                 ->first();
 
             if (! $return) {
@@ -282,6 +252,11 @@ class StatutoryReturnService
                     $returnType
                 );
             }
+
+            $this->ensureReturnBelongsToCompany(
+                $return,
+                $companyId
+            );
 
             if (in_array(
                 $return->status,
@@ -373,8 +348,7 @@ class StatutoryReturnService
                 'metadata' => array_merge(
                     $existingMetadata,
                     [
-                        'company_id' =>
-                            $companyId,
+                        'company_id' => $companyId,
 
                         'regenerated_at' =>
                             now()->toISOString(),
@@ -402,46 +376,51 @@ class StatutoryReturnService
     */
 
     /**
-     * Resolve the company that owns the payroll run.
+     * Resolve the company directly from the payroll run.
      *
-     * Current application relationship:
-     *
-     * PayrollRun
-     *     -> createdBy()
-     *     -> User
-     *     -> company()
+     * PayrollRun.company_id is the source of truth.
+     * The creator's company_id must not determine ownership.
      */
     protected function resolveCompanyId(
         PayrollRun $payrollRun
     ): int {
-        $user = $payrollRun->createdBy;
+        $companyId = $payrollRun->company_id;
 
-        if (! $user) {
+        if (empty($companyId)) {
             throw ValidationException::withMessages([
                 'payroll_run_id' =>
-                    'The payroll run was created by a user that could not be found.',
+                    'This payroll run is not assigned to a company. Assign the correct company before generating statutory returns.',
             ]);
         }
 
-        if (empty($user->company_id)) {
+        $companyExists = Company::query()
+            ->whereKey($companyId)
+            ->exists();
+
+        if (! $companyExists) {
             throw ValidationException::withMessages([
                 'payroll_run_id' =>
-                    'The user who created this payroll run is not assigned to a company.',
+                    'The company assigned to this payroll run could not be found.',
             ]);
         }
 
-        /*
-         * Confirm the company relationship can actually
-         * resolve the company record.
-         */
-        if (! $user->company) {
+        return (int) $companyId;
+    }
+
+    /**
+     * Prevent a statutory return belonging to another
+     * company from being reused or regenerated.
+     */
+    protected function ensureReturnBelongsToCompany(
+        StatutoryReturn $statutoryReturn,
+        int $companyId
+    ): void {
+        if ((int) $statutoryReturn->company_id !== $companyId) {
             throw ValidationException::withMessages([
-                'payroll_run_id' =>
-                    'The user who created this payroll run has a company ID, but the company could not be found.',
+                'return' =>
+                    'This statutory return does not belong to the company assigned to the payroll run.',
             ]);
         }
-
-        return (int) $user->company_id;
     }
 
     /*
@@ -450,17 +429,11 @@ class StatutoryReturnService
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Get payable items belonging to the payroll run.
-     */
     protected function getPayableItems(
         PayrollRun $payrollRun
     ): Collection {
         return PayrollRunItem::query()
-            ->where(
-                'payroll_run_id',
-                $payrollRun->id
-            )
+            ->where('payroll_run_id', $payrollRun->id)
             ->payable()
             ->get();
     }
@@ -471,9 +444,6 @@ class StatutoryReturnService
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Calculate statutory return totals.
-     */
     protected function calculateTotals(
         PayrollRun $payrollRun,
         string $returnType,
@@ -511,11 +481,8 @@ class StatutoryReturnService
                 $eligibleEmployeeCount++;
             }
 
-            $employeeAmount +=
-                $employeeContribution;
-
-            $employerAmount +=
-                $employerContribution;
+            $employeeAmount += $employeeContribution;
+            $employerAmount += $employerContribution;
 
             if (
                 $employeeContribution > 0
@@ -532,16 +499,10 @@ class StatutoryReturnService
                         $item->employee_name,
 
                     'employee_amount' =>
-                        round(
-                            $employeeContribution,
-                            2
-                        ),
+                        round($employeeContribution, 2),
 
                     'employer_amount' =>
-                        round(
-                            $employerContribution,
-                            2
-                        ),
+                        round($employerContribution, 2),
 
                     'total_amount' =>
                         round(
@@ -553,34 +514,26 @@ class StatutoryReturnService
             }
         }
 
-        $employeeAmount =
-            round($employeeAmount, 2);
-
-        $employerAmount =
-            round($employerAmount, 2);
+        $employeeAmount = round($employeeAmount, 2);
+        $employerAmount = round($employerAmount, 2);
 
         return [
-            'employee_amount' =>
-                $employeeAmount,
+            'employee_amount' => $employeeAmount,
 
-            'employer_amount' =>
-                $employerAmount,
+            'employer_amount' => $employerAmount,
 
             'total_amount' =>
                 round(
-                    $employeeAmount
-                    + $employerAmount,
+                    $employeeAmount + $employerAmount,
                     2
                 ),
 
-            'employee_count' =>
-                $employeeCount,
+            'employee_count' => $employeeCount,
 
             'eligible_employee_count' =>
                 $eligibleEmployeeCount,
 
-            'details' =>
-                $details,
+            'details' => $details,
         ];
     }
 
@@ -608,20 +561,14 @@ class StatutoryReturnService
                 $this->value($item->housing_levy),
 
             'pension' =>
-                $this->getPensionEmployeeAmount(
-                    $item
-                ),
+                $this->getPensionEmployeeAmount($item),
 
             'helb' =>
-                $this->getHelbEmployeeAmount(
-                    $item
-                ),
+                $this->getHelbEmployeeAmount($item),
 
-            'nita' =>
-                0.00,
+            'nita' => 0.00,
 
-            default =>
-                0.00,
+            default => 0.00,
         };
     }
 
@@ -637,25 +584,18 @@ class StatutoryReturnService
     ): float {
         return match ($returnType) {
             'nssf' =>
-                $this->value(
-                    $item->employer_nssf
-                ),
+                $this->value($item->employer_nssf),
 
             'housing_levy' =>
-                $this->value(
-                    $item->employer_housing_levy
-                ),
+                $this->value($item->employer_housing_levy),
 
             'nita' =>
                 $this->getNitaAmount($item),
 
             'pension' =>
-                $this->getPensionEmployerAmount(
-                    $item
-                ),
+                $this->getPensionEmployerAmount($item),
 
-            default =>
-                0.00,
+            default => 0.00,
         };
     }
 
@@ -690,10 +630,7 @@ class StatutoryReturnService
         ];
 
         foreach ($paths as $path) {
-            $amount = data_get(
-                $metadata,
-                $path
-            );
+            $amount = data_get($metadata, $path);
 
             if ($amount !== null) {
                 return $this->value($amount);
@@ -734,24 +671,14 @@ class StatutoryReturnService
                 );
 
                 $normalizedName = str_replace(
-                    [
-                        '-',
-                        '_',
-                        ' ',
-                    ],
+                    ['-', '_', ' '],
                     '',
                     $name
                 );
 
                 if (
-                    str_contains(
-                        $normalizedName,
-                        'helb'
-                    )
-                    || str_contains(
-                        $normalizedName,
-                        'helsb'
-                    )
+                    str_contains($normalizedName, 'helb')
+                    || str_contains($normalizedName, 'helsb')
                 ) {
                     $amount += $this->value(
                         $deduction['amount']
@@ -766,27 +693,16 @@ class StatutoryReturnService
 
             if (is_string($key)) {
                 $normalizedKey = str_replace(
-                    [
-                        '-',
-                        '_',
-                        ' ',
-                    ],
+                    ['-', '_', ' '],
                     '',
                     strtolower($key)
                 );
 
                 if (
-                    str_contains(
-                        $normalizedKey,
-                        'helb'
-                    )
-                    || str_contains(
-                        $normalizedKey,
-                        'helsb'
-                    )
+                    str_contains($normalizedKey, 'helb')
+                    || str_contains($normalizedKey, 'helsb')
                 ) {
-                    $amount +=
-                        $this->value($deduction);
+                    $amount += $this->value($deduction);
                 }
             }
         }
@@ -801,35 +717,22 @@ class StatutoryReturnService
                     : [];
 
             $metadataAmount =
-                data_get(
-                    $metadata,
-                    'helb.amount'
-                );
+                data_get($metadata, 'helb.amount');
 
             if ($metadataAmount === null) {
                 $metadataAmount =
-                    data_get(
-                        $metadata,
-                        'helb.deduction_amount'
-                    );
+                    data_get($metadata, 'helb.deduction_amount');
             }
 
             if ($metadataAmount === null) {
                 $metadataAmount =
-                    data_get(
-                        $metadata,
-                        'helb_deduction'
-                    );
+                    data_get($metadata, 'helb_deduction');
             }
 
-            $amount =
-                $this->value($metadataAmount);
+            $amount = $this->value($metadataAmount);
         }
 
-        return round(
-            max(0, $amount),
-            2
-        );
+        return round(max(0, $amount), 2);
     }
 
     /*
@@ -848,25 +751,19 @@ class StatutoryReturnService
         $period =
             $item->payrollRun?->payrollPeriod;
 
-        if (
-            ! $period
-            || ! $period->end_date
-        ) {
+        if (! $period || ! $period->end_date) {
             return 0.00;
         }
 
-        $rate =
-            NitaRate::applicableFor(
-                $period->end_date
-            );
+        $rate = NitaRate::applicableFor(
+            $period->end_date
+        );
 
         if (! $rate) {
             throw ValidationException::withMessages([
                 'nita' => sprintf(
                     'No applicable NITA rate was found for the payroll period ending %s.',
-                    Carbon::parse(
-                        $period->end_date
-                    )->format('d M Y')
+                    Carbon::parse($period->end_date)->format('d M Y')
                 ),
             ]);
         }
@@ -885,19 +782,13 @@ class StatutoryReturnService
     protected function getReturnPeriod(
         PayrollPeriod $period
     ): array {
-        $start =
-            $period->start_date
-                ? Carbon::parse(
-                    $period->start_date
-                )
-                : null;
+        $start = $period->start_date
+            ? Carbon::parse($period->start_date)
+            : null;
 
-        $end =
-            $period->end_date
-                ? Carbon::parse(
-                    $period->end_date
-                )
-                : null;
+        $end = $period->end_date
+            ? Carbon::parse($period->end_date)
+            : null;
 
         if (! $start || ! $end) {
             throw ValidationException::withMessages([
@@ -929,8 +820,7 @@ class StatutoryReturnService
         string $periodEnd,
         string $returnType
     ): string {
-        $end =
-            Carbon::parse($periodEnd);
+        $end = Carbon::parse($periodEnd);
 
         return $end
             ->copy()
@@ -950,23 +840,18 @@ class StatutoryReturnService
         PayrollRun $payrollRun,
         string $returnType
     ): string {
-        $period =
-            $payrollRun->payrollPeriod;
+        $period = $payrollRun->payrollPeriod;
 
-        $periodCode =
-            $period?->start_date
-                ? Carbon::parse(
-                    $period->start_date
-                )->format('Ym')
-                : now()->format('Ym');
+        $periodCode = $period?->start_date
+            ? Carbon::parse($period->start_date)->format('Ym')
+            : now()->format('Ym');
 
-        $typeCode =
-            strtoupper(
-                match ($returnType) {
-                    'housing_levy' => 'HL',
-                    default => $returnType,
-                }
-            );
+        $typeCode = strtoupper(
+            match ($returnType) {
+                'housing_levy' => 'HL',
+                default => $returnType,
+            }
+        );
 
         return sprintf(
             'SR-%s-%s-%s',
@@ -976,27 +861,18 @@ class StatutoryReturnService
         );
     }
 
-    
     /*
     |--------------------------------------------------------------------------
     | Review
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Review a generated statutory return.
-     *
-     * This method supports controllers calling review().
-     */
     public function review(
         StatutoryReturn $statutoryReturn
     ): StatutoryReturn {
         return $this->markAsReviewed($statutoryReturn);
     }
 
-    /**
-     * Mark a generated statutory return as reviewed.
-     */
     public function markAsReviewed(
         StatutoryReturn $statutoryReturn
     ): StatutoryReturn {
@@ -1014,40 +890,44 @@ class StatutoryReturnService
         return $statutoryReturn->fresh();
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Submit
+    |--------------------------------------------------------------------------
+    */
 
-public function submit(
-    StatutoryReturn $statutoryReturn,
-    ?string $submissionReference = null,
-    ?string $notes = null
-): StatutoryReturn {
-    if ($statutoryReturn->status !== 'reviewed') {
-        throw ValidationException::withMessages([
-            'return' =>
-                'Only reviewed statutory returns can be submitted.',
+    public function submit(
+        StatutoryReturn $statutoryReturn,
+        ?string $submissionReference = null,
+        ?string $notes = null
+    ): StatutoryReturn {
+        if ($statutoryReturn->status !== 'reviewed') {
+            throw ValidationException::withMessages([
+                'return' =>
+                    'Only reviewed statutory returns can be submitted.',
+            ]);
+        }
+
+        $submissionReference = trim(
+            (string) $submissionReference
+        );
+
+        if ($submissionReference === '') {
+            throw ValidationException::withMessages([
+                'submission_reference' =>
+                    'Enter the acknowledgement reference received after submitting the return to the relevant authority.',
+            ]);
+        }
+
+        $statutoryReturn->update([
+            'status' => 'submitted',
+            'submitted_at' => now(),
+            'submission_reference' => $submissionReference,
+            'notes' => $notes ?? $statutoryReturn->notes,
         ]);
+
+        return $statutoryReturn->fresh();
     }
-
-    $submissionReference = trim(
-        (string) $submissionReference
-    );
-
-    if ($submissionReference === '') {
-        throw ValidationException::withMessages([
-            'submission_reference' =>
-                'Enter the acknowledgement reference received after submitting the return to the relevant authority.',
-        ]);
-    }
-
-    $statutoryReturn->update([
-        'status' => 'submitted',
-        'submitted_at' => now(),
-        'submission_reference' => $submissionReference,
-        'notes' => $notes ?? $statutoryReturn->notes,
-    ]);
-
-    return $statutoryReturn->fresh();
-}
-
 
     /*
     |--------------------------------------------------------------------------
@@ -1062,10 +942,7 @@ public function submit(
     ): StatutoryReturn {
         if (! in_array(
             $statutoryReturn->status,
-            [
-                'submitted',
-                'paid',
-            ],
+            ['submitted', 'paid'],
             true
         )) {
             throw ValidationException::withMessages([
@@ -1081,25 +958,20 @@ public function submit(
             ]);
         }
 
-        $paidAmount =
-            round($paidAmount, 2);
+        $paidAmount = round($paidAmount, 2);
 
-        $totalAmount =
-            $this->value(
-                $statutoryReturn->total_amount
-            );
+        $totalAmount = $this->value(
+            $statutoryReturn->total_amount
+        );
 
-        $previouslyPaid =
-            $this->value(
-                $statutoryReturn->paid_amount
-            );
+        $previouslyPaid = $this->value(
+            $statutoryReturn->paid_amount
+        );
 
-        $newPaidAmount =
-            round(
-                $previouslyPaid
-                + $paidAmount,
-                2
-            );
+        $newPaidAmount = round(
+            $previouslyPaid + $paidAmount,
+            2
+        );
 
         if ($newPaidAmount > $totalAmount) {
             throw ValidationException::withMessages([
@@ -1108,26 +980,20 @@ public function submit(
             ]);
         }
 
-        $fullyPaid =
-            $newPaidAmount >= $totalAmount;
+        $fullyPaid = $newPaidAmount >= $totalAmount;
 
         $statutoryReturn->update([
-            'status' =>
-                $fullyPaid
-                    ? 'paid'
-                    : 'submitted',
+            'status' => $fullyPaid ? 'paid' : 'submitted',
 
-            'paid_at' =>
-                $fullyPaid
-                    ? now()->toDateString()
-                    : $statutoryReturn->paid_at,
+            'paid_at' => $fullyPaid
+                ? now()->toDateString()
+                : $statutoryReturn->paid_at,
 
             'payment_reference' =>
                 $paymentReference
                 ?? $statutoryReturn->payment_reference,
 
-            'paid_amount' =>
-                $newPaidAmount,
+            'paid_amount' => $newPaidAmount,
         ]);
 
         return $statutoryReturn->fresh();
@@ -1144,10 +1010,7 @@ public function submit(
     ): StatutoryReturn {
         if (! in_array(
             $statutoryReturn->status,
-            [
-                'submitted',
-                'paid',
-            ],
+            ['submitted', 'paid'],
             true
         )) {
             throw ValidationException::withMessages([
@@ -1217,7 +1080,7 @@ public function submit(
     }
 
     /**
-     * Validate that the payroll run can produce a statutory return.
+     * Validate the payroll run and its company ownership.
      */
     protected function validatePayrollRun(
         PayrollRun $payrollRun
@@ -1236,8 +1099,9 @@ public function submit(
             ]);
         }
 
-        $period =
-            $payrollRun->payrollPeriod;
+        $companyId = $this->resolveCompanyId($payrollRun);
+
+        $period = $payrollRun->payrollPeriod;
 
         if (! $period) {
             throw ValidationException::withMessages([
@@ -1246,13 +1110,15 @@ public function submit(
             ]);
         }
 
-        /*
-         * The payroll run does not contain company_id.
-         *
-         * Company ownership is resolved through the user
-         * who created the payroll run.
-         */
-        $this->resolveCompanyId($payrollRun);
+        if (
+            empty($period->company_id)
+            || (int) $period->company_id !== $companyId
+        ) {
+            throw ValidationException::withMessages([
+                'payroll_period_id' =>
+                    'The payroll period does not belong to the company assigned to this payroll run.',
+            ]);
+        }
     }
 
     /*
@@ -1264,10 +1130,7 @@ public function submit(
     protected function value(
         mixed $value
     ): float {
-        if (
-            $value === null
-            || $value === ''
-        ) {
+        if ($value === null || $value === '') {
             return 0.00;
         }
 
@@ -1275,9 +1138,6 @@ public function submit(
             return 0.00;
         }
 
-        return round(
-            (float) $value,
-            2
-        );
+        return round((float) $value, 2);
     }
 }

@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PayrollPeriod extends Model
 {
@@ -36,6 +37,7 @@ class PayrollPeriod extends Model
     */
 
     protected $fillable = [
+        'company_id',
         'name',
         'code',
         'start_date',
@@ -432,5 +434,9 @@ class PayrollPeriod extends Model
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->first();
+    }
+    public function company(): BelongsTo
+    {
+    return $this->belongsTo(Company::class);
     }
 }

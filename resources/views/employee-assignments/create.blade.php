@@ -277,13 +277,30 @@
         }
     </style>
 
+    @php
+        /*
+         * Normalize the employee collection safely.
+         * The controller is responsible for company-scoped filtering.
+         */
+        $employeeOptions = collect($employees ?? []);
+
+        $departmentOptions = collect($departments ?? []);
+        $positionOptions = collect($positions ?? []);
+        $supervisorOptions = collect($supervisors ?? []);
+    @endphp
+
     <div class="ea-create-page">
+
         {{-- Page header --}}
         <div class="ea-create-header">
             <div>
-                <h1 class="ea-create-title">Create Employee Assignment</h1>
+                <h1 class="ea-create-title">
+                    Create Employee Assignment
+                </h1>
+
                 <p class="ea-create-subtitle">
-                    Assign an employee to a department and position, and record their salary and effective dates.
+                    Assign an employee to a department and position,
+                    and record their salary and effective dates.
                 </p>
             </div>
 
@@ -298,6 +315,7 @@
         @if ($errors->any())
             <div class="ea-error" role="alert">
                 <strong>Please correct the following errors:</strong>
+
                 <ul>
                     @foreach ($errors->all() as $error)
                         <li>{{ $error }}</li>
@@ -314,59 +332,115 @@
 
         {{-- Assignment form --}}
         <div class="ea-form-card">
+
             <div class="ea-card-heading">
                 <h2>Assignment Details</h2>
-                <p>Complete the details below. Fields marked with <span class="ea-required">*</span> are required.</p>
+
+                <p>
+                    Complete the details below.
+                    Fields marked with
+                    <span class="ea-required">*</span>
+                    are required.
+                </p>
             </div>
 
-            <form method="POST" action="{{ route('employee-assignments.store') }}">
+            <form method="POST"
+                  action="{{ route('employee-assignments.store') }}">
+
                 @csrf
 
                 <div class="ea-form-body">
+
                     {{-- Employee information --}}
-                    <h3 class="ea-section-title">Employee Information</h3>
+                    <h3 class="ea-section-title">
+                        Employee Information
+                    </h3>
 
                     <div class="ea-field">
                         <label for="employee_id">
-                            Select Employee <span class="ea-required">*</span>
+                            Select Employee
+                            <span class="ea-required">*</span>
                         </label>
 
-                        <select id="employee_id" name="employee_id" required>
-                            <option value="">-- Select an employee --</option>
+                        <select id="employee_id"
+                                name="employee_id"
+                                required>
 
-                            @forelse ($employees as $employee)
+                            <option value="">
+                                -- Select an employee --
+                            </option>
+
+                            @forelse ($employeeOptions as $employee)
+                                @php
+                                    $employeeName = trim(
+                                        ($employee->first_name ?? '') . ' ' .
+                                        ($employee->middle_name ?? '') . ' ' .
+                                        ($employee->last_name ?? '')
+                                    );
+
+                                    $employeeNumber = $employee->employee_number
+                                        ?? '';
+
+                                    $employeeStatus = $employee->status
+                                        ?? 'Unknown';
+                                @endphp
+
                                 <option
                                     value="{{ $employee->id }}"
-                                    @selected((string) old('employee_id') === (string) $employee->id)
+                                    @selected(
+                                        (string) old('employee_id')
+                                        === (string) $employee->id
+                                    )
                                 >
-                                    {{ $employee->employee_number ? $employee->employee_number . ' - ' : '' }}{{ trim($employee->first_name . ' ' . ($employee->middle_name ?? '') . ' ' . $employee->last_name) }}
+                                    {{ $employeeNumber ? $employeeNumber . ' - ' : '' }}
+                                    {{ $employeeName }}
+                                    ({{ ucfirst(str_replace('_', ' ', $employeeStatus)) }})
                                 </option>
                             @empty
-                                <option value="" disabled>No employees available</option>
+                                <option value="" disabled>
+                                    No employees found
+                                </option>
                             @endforelse
                         </select>
 
-                        @if (!isset($employees) || $employees->isEmpty())
+                        @if ($employeeOptions->isEmpty())
                             <span class="ea-help ea-help-error">
-                                No employees are available. Check that employees exist, have the correct company assignment, and meet the controller's status filters.
+                                No employees were returned for this company.
+                                Check that the employees are linked to the
+                                correct company in the employee records.
                             </span>
                         @else
                             <span class="ea-help">
-                                Select the employee whose job assignment you want to record.
+                                {{ $employeeOptions->count() }}
+                                employee(s) available.
+                                Select the employee whose assignment
+                                you want to record.
                             </span>
                         @endif
                     </div>
 
                     <div class="ea-grid">
-                        <div class="ea-field">
-                            <label for="department_id">Department</label>
-                            <select id="department_id" name="department_id">
-                                <option value="">-- Select department --</option>
 
-                                @foreach ($departments as $department)
+                        {{-- Department --}}
+                        <div class="ea-field">
+                            <label for="department_id">
+                                Department
+                            </label>
+
+                            <select id="department_id"
+                                    name="department_id">
+
+                                <option value="">
+                                    -- Select department --
+                                </option>
+
+                                @foreach ($departmentOptions as $department)
                                     <option
                                         value="{{ $department->id }}"
-                                        @selected((string) old('department_id') === (string) $department->id)
+                                        @selected(
+                                            (string) old('department_id')
+                                            === (string) $department->id
+                                        )
                                     >
                                         {{ $department->name }}
                                     </option>
@@ -374,15 +448,26 @@
                             </select>
                         </div>
 
+                        {{-- Position --}}
                         <div class="ea-field">
-                            <label for="position_id">Position</label>
-                            <select id="position_id" name="position_id">
-                                <option value="">-- Select position --</option>
+                            <label for="position_id">
+                                Position
+                            </label>
 
-                                @foreach ($positions as $position)
+                            <select id="position_id"
+                                    name="position_id">
+
+                                <option value="">
+                                    -- Select position --
+                                </option>
+
+                                @foreach ($positionOptions as $position)
                                     <option
                                         value="{{ $position->id }}"
-                                        @selected((string) old('position_id') === (string) $position->id)
+                                        @selected(
+                                            (string) old('position_id')
+                                            === (string) $position->id
+                                        )
                                     >
                                         {{ $position->title }}
                                     </option>
@@ -390,26 +475,57 @@
                             </select>
                         </div>
 
+                        {{-- Supervisor --}}
                         <div class="ea-field">
-                            <label for="supervisor_id">Supervisor</label>
-                            <select id="supervisor_id" name="supervisor_id">
-                                <option value="">-- No supervisor selected --</option>
+                            <label for="supervisor_id">
+                                Supervisor
+                            </label>
 
-                                @foreach ($supervisors as $supervisor)
+                            <select id="supervisor_id"
+                                    name="supervisor_id">
+
+                                <option value="">
+                                    -- No supervisor selected --
+                                </option>
+
+                                @foreach ($supervisorOptions as $supervisor)
+                                    @php
+                                        $supervisorName = trim(
+                                            ($supervisor->first_name ?? '') . ' ' .
+                                            ($supervisor->middle_name ?? '') . ' ' .
+                                            ($supervisor->last_name ?? '')
+                                        );
+                                    @endphp
+
                                     <option
                                         value="{{ $supervisor->id }}"
-                                        @selected((string) old('supervisor_id') === (string) $supervisor->id)
+                                        @selected(
+                                            (string) old('supervisor_id')
+                                            === (string) $supervisor->id
+                                        )
                                     >
-                                        {{ trim($supervisor->first_name . ' ' . ($supervisor->middle_name ?? '') . ' ' . $supervisor->last_name) }}{{ $supervisor->employee_number ? ' (' . $supervisor->employee_number . ')' : '' }}
+                                        {{ $supervisorName }}
+                                        {{ $supervisor->employee_number
+                                            ? '(' . $supervisor->employee_number . ')'
+                                            : ''
+                                        }}
                                     </option>
                                 @endforeach
                             </select>
                         </div>
 
+                        {{-- Employment type --}}
                         <div class="ea-field">
-                            <label for="employment_type">Employment Type</label>
-                            <select id="employment_type" name="employment_type">
-                                <option value="">-- Select employment type --</option>
+                            <label for="employment_type">
+                                Employment Type
+                            </label>
+
+                            <select id="employment_type"
+                                    name="employment_type">
+
+                                <option value="">
+                                    -- Select employment type --
+                                </option>
 
                                 @foreach ([
                                     'permanent' => 'Permanent',
@@ -420,6 +536,7 @@
                                     'intern' => 'Intern',
                                     'apprentice' => 'Apprentice',
                                 ] as $value => $label)
+
                                     <option
                                         value="{{ $value }}"
                                         @selected(old('employment_type') === $value)
@@ -430,8 +547,12 @@
                             </select>
                         </div>
 
+                        {{-- Work location --}}
                         <div class="ea-field">
-                            <label for="work_location">Work Location</label>
+                            <label for="work_location">
+                                Work Location
+                            </label>
+
                             <input
                                 id="work_location"
                                 type="text"
@@ -442,27 +563,37 @@
                             >
                         </div>
 
+                        {{-- Salary frequency --}}
                         <div class="ea-field">
                             <label for="salary_frequency">
-                                Salary Frequency <span class="ea-required">*</span>
+                                Salary Frequency
+                                <span class="ea-required">*</span>
                             </label>
 
-                            <select id="salary_frequency" name="salary_frequency" required>
+                            <select id="salary_frequency"
+                                    name="salary_frequency"
+                                    required>
+
                                 @foreach ([
                                     'monthly' => 'Monthly',
                                     'weekly' => 'Weekly',
                                     'bi_weekly' => 'Bi-weekly',
                                     'daily' => 'Daily',
                                 ] as $value => $label)
+
                                     <option
                                         value="{{ $value }}"
-                                        @selected(old('salary_frequency', 'monthly') === $value)
+                                        @selected(
+                                            old('salary_frequency', 'monthly')
+                                            === $value
+                                        )
                                     >
                                         {{ $label }}
                                     </option>
                                 @endforeach
                             </select>
                         </div>
+
                     </div>
 
                     {{-- Salary and dates --}}
@@ -471,8 +602,13 @@
                     </h3>
 
                     <div class="ea-grid">
+
+                        {{-- Basic salary --}}
                         <div class="ea-field">
-                            <label for="basic_salary">Basic Salary (KES)</label>
+                            <label for="basic_salary">
+                                Basic Salary (KES)
+                            </label>
+
                             <input
                                 id="basic_salary"
                                 type="number"
@@ -483,15 +619,20 @@
                                 step="0.01"
                                 placeholder="e.g. 45000.00"
                             >
+
                             <span class="ea-help">
-                                Enter the basic salary applicable to this assignment.
+                                Enter the basic salary applicable
+                                to this assignment.
                             </span>
                         </div>
 
+                        {{-- Effective from --}}
                         <div class="ea-field">
                             <label for="effective_from">
-                                Effective From <span class="ea-required">*</span>
+                                Effective From
+                                <span class="ea-required">*</span>
                             </label>
+
                             <input
                                 id="effective_from"
                                 type="date"
@@ -501,21 +642,31 @@
                             >
                         </div>
 
+                        {{-- Effective to --}}
                         <div class="ea-field">
-                            <label for="effective_to">Effective To</label>
+                            <label for="effective_to">
+                                Effective To
+                            </label>
+
                             <input
                                 id="effective_to"
                                 type="date"
                                 name="effective_to"
                                 value="{{ old('effective_to') }}"
                             >
+
                             <span class="ea-help">
-                                Leave blank if the assignment has no planned end date.
+                                Leave blank if the assignment
+                                has no planned end date.
                             </span>
                         </div>
 
+                        {{-- Reason --}}
                         <div class="ea-field">
-                            <label for="reason">Reason for Assignment</label>
+                            <label for="reason">
+                                Reason for Assignment
+                            </label>
+
                             <input
                                 id="reason"
                                 type="text"
@@ -525,11 +676,15 @@
                                 placeholder="e.g. Initial appointment"
                             >
                         </div>
+
                     </div>
 
-                    {{-- Notes --}}
+                    {{-- Additional notes --}}
                     <div class="ea-field">
-                        <label for="notes">Additional Notes</label>
+                        <label for="notes">
+                            Additional Notes
+                        </label>
+
                         <textarea
                             id="notes"
                             name="notes"
@@ -541,6 +696,7 @@
 
                     {{-- Form actions --}}
                     <div class="ea-form-footer">
+
                         <a href="{{ route('employee-assignments.index') }}"
                            class="ea-btn ea-btn-secondary">
                             Cancel
@@ -549,11 +705,13 @@
                         <button
                             type="submit"
                             class="ea-btn ea-btn-primary"
-                            @disabled(!isset($employees) || $employees->isEmpty())
+                            @disabled($employeeOptions->isEmpty())
                         >
                             Create Assignment
                         </button>
+
                     </div>
+
                 </div>
             </form>
         </div>

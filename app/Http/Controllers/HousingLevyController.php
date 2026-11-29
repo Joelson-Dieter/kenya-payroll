@@ -2,21 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\StoreHousingLevyRequest;
-use App\Http\Requests\UpdateHousingLevyRequest;
-use App\Models\HousingLevy;
+use App\Http\Requests\StoreHousingLevyRateRequest;
+use App\Http\Requests\UpdateHousingLevyRateRequest;
+use App\Models\HousingLevyRate;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class HousingLevyController extends Controller
 {
     /**
-     * Display a listing of housing levy configurations.
+     * Display all Housing Levy rate configurations.
      */
-    public function index(Request $request): View
+    public function index(): View
     {
-        $housingLevies = HousingLevy::query()
+        $housingLevies = HousingLevyRate::query()
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
             ->paginate(15)
@@ -26,7 +25,7 @@ class HousingLevyController extends Controller
     }
 
     /**
-     * Show the form for creating a new housing levy configuration.
+     * Show the form for creating a new configuration.
      */
     public function create(): View
     {
@@ -34,88 +33,105 @@ class HousingLevyController extends Controller
     }
 
     /**
-     * Store a newly created housing levy configuration.
+     * Store a new Housing Levy rate configuration.
      */
-    public function store(StoreHousingLevyRequest $request): RedirectResponse
-    {
+    public function store(
+        StoreHousingLevyRateRequest $request
+    ): RedirectResponse {
         $data = $request->validated();
 
-        HousingLevy::create($data);
+        HousingLevyRate::create($data);
 
         return redirect()
             ->route('housing-levies.index')
-            ->with('success', 'Housing Levy configuration created successfully.');
+            ->with(
+                'success',
+                'Housing Levy rate configuration created successfully.'
+            );
     }
 
     /**
-     * Display the specified housing levy configuration.
+     * Display a specific configuration.
      */
-    public function show(HousingLevy $housingLevy): View
+    public function show(HousingLevyRate $housingLevy): View
     {
         return view('housing-levies.show', compact('housingLevy'));
     }
 
     /**
-     * Show the form for editing the specified housing levy configuration.
+     * Show the edit form.
      */
-    public function edit(HousingLevy $housingLevy): View
+    public function edit(HousingLevyRate $housingLevy): View
     {
         return view('housing-levies.edit', compact('housingLevy'));
     }
 
     /**
-     * Update the specified housing levy configuration.
+     * Update an existing configuration.
      */
     public function update(
-        UpdateHousingLevyRequest $request,
-        HousingLevy $housingLevy
+        UpdateHousingLevyRateRequest $request,
+        HousingLevyRate $housingLevy
     ): RedirectResponse {
-        $data = $request->validated();
-
-        $housingLevy->update($data);
+        $housingLevy->update($request->validated());
 
         return redirect()
             ->route('housing-levies.index')
-            ->with('success', 'Housing Levy configuration updated successfully.');
+            ->with(
+                'success',
+                'Housing Levy rate configuration updated successfully.'
+            );
     }
 
     /**
-     * Remove the specified housing levy configuration.
+     * Delete a configuration.
      */
-    public function destroy(HousingLevy $housingLevy): RedirectResponse
-    {
+    public function destroy(
+        HousingLevyRate $housingLevy
+    ): RedirectResponse {
         $housingLevy->delete();
 
         return redirect()
             ->route('housing-levies.index')
-            ->with('success', 'Housing Levy configuration deleted successfully.');
+            ->with(
+                'success',
+                'Housing Levy rate configuration deleted successfully.'
+            );
     }
 
     /**
-     * Activate a housing levy configuration.
+     * Activate a configuration.
      */
-    public function activate(HousingLevy $housingLevy): RedirectResponse
-    {
+    public function activate(
+        HousingLevyRate $housingLevy
+    ): RedirectResponse {
         $housingLevy->update([
             'is_active' => true,
         ]);
 
         return redirect()
             ->route('housing-levies.index')
-            ->with('success', 'Housing Levy configuration activated successfully.');
+            ->with(
+                'success',
+                'Housing Levy rate configuration activated successfully.'
+            );
     }
 
     /**
-     * Deactivate a housing levy configuration.
+     * Deactivate a configuration.
      */
-    public function deactivate(HousingLevy $housingLevy): RedirectResponse
-    {
+    public function deactivate(
+        HousingLevyRate $housingLevy
+    ): RedirectResponse {
         $housingLevy->update([
             'is_active' => false,
         ]);
 
         return redirect()
             ->route('housing-levies.index')
-            ->with('success', 'Housing Levy configuration deactivated successfully.');
+            ->with(
+                'success',
+                'Housing Levy rate configuration deactivated successfully.'
+            );
     }
 }

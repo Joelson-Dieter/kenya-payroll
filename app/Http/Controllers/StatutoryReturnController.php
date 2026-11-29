@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Company;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollRun;
 use App\Models\StatutoryReturn;
+use App\Services\Payroll\P10ReturnService;
 use App\Services\Payroll\StatutoryReturnService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -41,8 +44,45 @@ class StatutoryReturnController extends Controller
     ];
 
     public function __construct(
-        protected StatutoryReturnService $statutoryReturnService
+        protected StatutoryReturnService $statutoryReturnService,
+        protected P10ReturnService $p10ReturnService
     ) {
+    }
+
+    /**
+     * Get the authenticated user's company ID.
+     */
+    protected function companyId(): int
+    {
+        $companyId = auth()->user()?->company_id;
+
+        if (! $companyId) {
+            abort(403, 'Your account is not linked to a company.');
+        }
+
+        return (int) $companyId;
+    }
+
+    /**
+     * Ensure a statutory return belongs to the current company.
+     */
+    protected function ensureCompanyOwnership(
+        StatutoryReturn $statutoryReturn
+    ): void {
+        if ((int) $statutoryReturn->company_id !== $this->companyId()) {
+            abort(404, 'Statutory return not found.');
+        }
+    }
+
+    /**
+     * Retrieve a payroll run belonging to the current company.
+     */
+    protected function companyPayrollRun(int $runId): PayrollRun
+    {
+        return PayrollRun::query()
+            ->where('company_id', $this->companyId())
+            ->with('payrollPeriod')
+            ->findOrFail($runId);
     }
 
     /**
@@ -50,7 +90,10 @@ class StatutoryReturnController extends Controller
      */
     public function index(Request $request): View
     {
+        $companyId = $this->companyId();
+
         $query = StatutoryReturn::query()
+            ->where('company_id', $companyId)
             ->with([
                 'payrollPeriod',
                 'payrollRun',
@@ -83,6 +126,7 @@ class StatutoryReturnController extends Controller
             ->withQueryString();
 
         $payrollPeriods = PayrollPeriod::query()
+            ->where('company_id', $companyId)
             ->orderByDesc('start_date')
             ->get();
 
@@ -99,11 +143,15 @@ class StatutoryReturnController extends Controller
      */
     public function create(): View
     {
+        $companyId = $this->companyId();
+
         $payrollPeriods = PayrollPeriod::query()
+            ->where('company_id', $companyId)
             ->orderByDesc('start_date')
             ->get();
 
         $payrollRuns = PayrollRun::query()
+            ->where('company_id', $companyId)
             ->with('payrollPeriod')
             ->latest()
             ->get();
@@ -120,11 +168,17 @@ class StatutoryReturnController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $companyId = $this->companyId();
+
         $validated = $request->validate([
             'payroll_run_id' => [
                 'required',
                 'integer',
-                'exists:payroll_runs,id',
+                Rule::exists('payroll_runs', 'id')
+                    ->where(fn ($query) => $query->where(
+                        'company_id',
+                        $companyId
+                    )),
             ],
 
             'return_type' => [
@@ -151,14 +205,16 @@ class StatutoryReturnController extends Controller
             ],
         ]);
 
-        $payrollRun = PayrollRun::query()
-            ->with('payrollPeriod')
-            ->findOrFail($validated['payroll_run_id']);
+        $payrollRun = $this->companyPayrollRun(
+            (int) $validated['payroll_run_id']
+        );
 
         $statutoryReturn = $this->statutoryReturnService->generateReturn(
             $payrollRun,
             $validated['return_type']
         );
+
+        $this->ensureCompanyOwnership($statutoryReturn);
 
         $updates = [];
 
@@ -187,10 +243,82 @@ class StatutoryReturnController extends Controller
     }
 
     /**
+     * Prepare the original P10 revision for a PAYE return.
+     *
+     * This uses the existing posted payroll snapshot.
+     * It does not recalculate or repost payroll.
+     */
+    public function prepareP10(
+        StatutoryReturn $statutoryReturn
+    ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
+        if ($statutoryReturn->return_type !== 'paye') {
+            return back()->with(
+                'error',
+                'P10 preparation is only available for PAYE returns.'
+            );
+        }
+
+        if (! $statutoryReturn->payroll_run_id) {
+            return back()->with(
+                'error',
+                'This PAYE return is not linked to a payroll run.'
+            );
+        }
+
+        try {
+            $payrollRun = $this->companyPayrollRun(
+                (int) $statutoryReturn->payroll_run_id
+            );
+
+            if ($payrollRun->status !== 'posted') {
+                return back()->with(
+                    'error',
+                    'P10 can only be prepared from posted payroll.'
+                );
+            }
+
+            $revision = $this->p10ReturnService->generate(
+                $payrollRun
+            );
+
+            if (
+                (int) $revision->statutory_return_id
+                !== (int) $statutoryReturn->id
+            ) {
+                throw new \RuntimeException(
+                    'The generated P10 revision does not belong to this PAYE return.'
+                );
+            }
+
+            return redirect()
+                ->route(
+                    'statutory-returns.p10-review',
+                    $statutoryReturn
+                )
+                ->with(
+                    'success',
+                    'P10 has been prepared successfully. Review the employee details before exporting.'
+                );
+
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with(
+                'error',
+                'P10 preparation failed: ' . $e->getMessage()
+            );
+        }
+    }
+
+    /**
      * Display a statutory return.
      */
     public function show(StatutoryReturn $statutoryReturn): View
     {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         $statutoryReturn->load([
             'payrollPeriod',
             'payrollRun',
@@ -207,6 +335,8 @@ class StatutoryReturnController extends Controller
     public function edit(
         StatutoryReturn $statutoryReturn
     ): View|RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         if ($this->isFinalized($statutoryReturn)) {
             return redirect()
                 ->route('statutory-returns.show', $statutoryReturn)
@@ -233,6 +363,8 @@ class StatutoryReturnController extends Controller
         Request $request,
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         if ($this->isFinalized($statutoryReturn)) {
             return back()->with(
                 'error',
@@ -287,6 +419,8 @@ class StatutoryReturnController extends Controller
     public function review(
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         try {
             $this->statutoryReturnService->review(
                 $statutoryReturn
@@ -315,6 +449,8 @@ class StatutoryReturnController extends Controller
         Request $request,
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         $validated = $request->validate([
             'submission_reference' => [
                 'required',
@@ -352,6 +488,8 @@ class StatutoryReturnController extends Controller
         Request $request,
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         $validated = $request->validate([
             'paid_amount' => [
                 'required',
@@ -401,6 +539,8 @@ class StatutoryReturnController extends Controller
     public function file(
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         try {
             $this->statutoryReturnService->markAsFiled(
                 $statutoryReturn
@@ -431,6 +571,8 @@ class StatutoryReturnController extends Controller
         Request $request,
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         if ($this->isFinalized($statutoryReturn)) {
             return back()->with(
                 'error',
@@ -485,6 +627,8 @@ class StatutoryReturnController extends Controller
     public function reopen(
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         if ($statutoryReturn->status !== 'rejected') {
             return back()->with(
                 'error',
@@ -519,6 +663,8 @@ class StatutoryReturnController extends Controller
     public function cancel(
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         try {
             $this->statutoryReturnService->cancel(
                 $statutoryReturn
@@ -546,6 +692,8 @@ class StatutoryReturnController extends Controller
     public function regenerate(
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         try {
             if (! $statutoryReturn->payroll_run_id) {
                 return back()->with(
@@ -554,14 +702,16 @@ class StatutoryReturnController extends Controller
                 );
             }
 
-            $payrollRun = PayrollRun::query()
-                ->with('payrollPeriod')
-                ->findOrFail($statutoryReturn->payroll_run_id);
+            $payrollRun = $this->companyPayrollRun(
+                (int) $statutoryReturn->payroll_run_id
+            );
 
             $newReturn = $this->statutoryReturnService->regenerate(
                 $payrollRun,
                 $statutoryReturn->return_type
             );
+
+            $this->ensureCompanyOwnership($newReturn);
 
             return redirect()
                 ->route('statutory-returns.show', $newReturn)
@@ -579,31 +729,28 @@ class StatutoryReturnController extends Controller
         }
     }
 
-   
-/**
- * Render the statutory return as a print-friendly document.
- */
-public function print(
-    StatutoryReturn $statutoryReturn
-): View {
-    $statutoryReturn->load([
-        'payrollPeriod',
-        'payrollRun',
-    ]);
+    /**
+     * Render the statutory return as a print-friendly document.
+     */
+    public function print(
+        StatutoryReturn $statutoryReturn
+    ): View {
+        $this->ensureCompanyOwnership($statutoryReturn);
 
-    $company = null;
+        $statutoryReturn->load([
+            'payrollPeriod',
+            'payrollRun',
+        ]);
 
-    if ($statutoryReturn->company_id) {
-        $company = \App\Models\Company::query()
+        $company = Company::query()
+            ->whereKey($this->companyId())
             ->find($statutoryReturn->company_id);
+
+        return view('statutory-returns.print', [
+            'statutoryReturn' => $statutoryReturn,
+            'company' => $company,
+        ]);
     }
-
-    return view('statutory-returns.print', [
-        'statutoryReturn' => $statutoryReturn,
-        'company' => $company,
-    ]);
-}
-
 
     /**
      * Export a statutory return to CSV.
@@ -611,6 +758,8 @@ public function print(
     public function exportCsv(
         StatutoryReturn $statutoryReturn
     ): StreamedResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         $statutoryReturn->load([
             'payrollPeriod',
             'payrollRun',
@@ -644,18 +793,12 @@ public function print(
                     return;
                 }
 
-                /*
-                 * CSV title.
-                 */
                 fputcsv($handle, [
                     'Kenya Payroll - Statutory Return',
                 ]);
 
                 fputcsv($handle, []);
 
-                /*
-                 * Return information.
-                 */
                 fputcsv($handle, [
                     'Return Type',
                     $returnType,
@@ -693,9 +836,6 @@ public function print(
 
                 fputcsv($handle, []);
 
-                /*
-                 * Financial information.
-                 */
                 fputcsv($handle, [
                     'Employee Amount',
                     number_format(
@@ -754,9 +894,6 @@ public function print(
 
                 fputcsv($handle, []);
 
-                /*
-                 * Submission and payment information.
-                 */
                 fputcsv($handle, [
                     'Submission Reference',
                     $statutoryReturn->submission_reference ?: '',
@@ -783,9 +920,6 @@ public function print(
 
                 fputcsv($handle, []);
 
-                /*
-                 * Notes.
-                 */
                 fputcsv($handle, [
                     'Notes',
                     $statutoryReturn->notes ?: '',
@@ -809,6 +943,8 @@ public function print(
     public function destroy(
         StatutoryReturn $statutoryReturn
     ): RedirectResponse {
+        $this->ensureCompanyOwnership($statutoryReturn);
+
         if ($this->isFinalized($statutoryReturn)) {
             return back()->with(
                 'error',

@@ -37,18 +37,23 @@ use App\Http\Controllers\Reports\EmployerCostReportController;
 use App\Http\Controllers\Reports\PayrollHistoryReportController;
 use App\Http\Controllers\Reports\PayrollRegisterReportController;
 use App\Http\Controllers\Reports\SalaryReportController;
+use App\Http\Controllers\Reports\P9AReportController;
+use App\Http\Controllers\Reports\P9AExportController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\SalaryCalculatorController;
 use App\Http\Controllers\SalaryComponentController;
 use App\Http\Controllers\SalaryStructureController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShifController;
 use App\Http\Controllers\StatutoryReturnController;
 use App\Http\Controllers\UserController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\SalaryCalculatorController;
 use App\Http\Controllers\EmployeeAssignmentController;
-use App\Http\Controllers\Reports\P9AReportController;
-use App\Http\Controllers\Reports\P9AExportController;
+use App\Http\Controllers\P10ReviewController;
+use App\Http\Controllers\AssetCategoryController;
+use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AssetTransactionController;
+use Illuminate\Support\Facades\Route;
+
 /*
 |--------------------------------------------------------------------------
 | Public Routes
@@ -84,6 +89,7 @@ Route::middleware('guest')->group(function () {
 */
 
 Route::middleware('auth')->group(function () {
+
     /*
     |--------------------------------------------------------------------------
     | Dashboard
@@ -285,8 +291,9 @@ Route::middleware('auth')->group(function () {
         EmployeeController::class,
         'restore',
     ])->name('employees.restore');
+
     Route::resource('employee-assignments', EmployeeAssignmentController::class)
-    ->except(['destroy']);
+        ->except(['destroy']);
 
     Route::put(
         'employee-assignments/{employee_assignment}/end',
@@ -575,7 +582,6 @@ Route::middleware('auth')->group(function () {
     Route::prefix('payslips')->name('payslips.')->group(function () {
         Route::get('/', [PayslipController::class, 'index'])->name('index');
 
-        // Specific email routes precede dynamic payslip routes.
         Route::get('/payslip-emails', [
             PayslipEmailController::class,
             'index',
@@ -691,17 +697,20 @@ Route::middleware('auth')->group(function () {
     |--------------------------------------------------------------------------
     */
 
-    Route::prefix('shif')->name('shif.')->controller(ShifController::class)->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/create', 'create')->name('create');
-        Route::post('/', 'store')->name('store');
-        Route::get('/{shifRate}/edit', 'edit')->name('edit');
-        Route::get('/{shifRate}', 'show')->name('show');
-        Route::put('/{shifRate}', 'update')->name('update');
-        Route::patch('/{shifRate}/activate', 'activate')->name('activate');
-        Route::patch('/{shifRate}/deactivate', 'deactivate')->name('deactivate');
-        Route::delete('/{shifRate}', 'destroy')->name('destroy');
-    });
+    Route::prefix('shif')
+        ->name('shif.')
+        ->controller(ShifController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{shifRate}/edit', 'edit')->name('edit');
+            Route::get('/{shifRate}', 'show')->name('show');
+            Route::put('/{shifRate}', 'update')->name('update');
+            Route::patch('/{shifRate}/activate', 'activate')->name('activate');
+            Route::patch('/{shifRate}/deactivate', 'deactivate')->name('deactivate');
+            Route::delete('/{shifRate}', 'destroy')->name('destroy');
+        });
 
     /*
     |--------------------------------------------------------------------------
@@ -709,7 +718,10 @@ Route::middleware('auth')->group(function () {
     |--------------------------------------------------------------------------
     */
 
-    Route::resource('housing-levies', HousingLevyController::class);
+    Route::resource('housing-levies', HousingLevyController::class)
+        ->parameters([
+            'housing-levies' => 'housingLevy',
+        ]);
 
     Route::patch('housing-levies/{housingLevy}/activate', [
         HousingLevyController::class,
@@ -782,22 +794,25 @@ Route::middleware('auth')->group(function () {
     |--------------------------------------------------------------------------
     */
 
-    Route::prefix('helb-deductions')->name('helb-deductions.')->controller(HelbDeductionController::class)->group(function () {
-        Route::get('/assignment', 'assignment')->name('assignment');
-        Route::post('/assignment', 'assign')->name('assign');
-        Route::get('/', 'index')->name('index');
-        Route::get('/create', 'create')->name('create');
-        Route::post('/', 'store')->name('store');
-        Route::post('/{helbDeduction}/activate', 'activate')->name('activate');
-        Route::post('/{helbDeduction}/deactivate', 'deactivate')->name('deactivate');
-        Route::post('/{helbDeduction}/complete', 'complete')->name('complete');
-        Route::post('/{helbDeduction}/unassign', 'unassign')->name('unassign');
-        Route::get('/{helbDeduction}/edit', 'edit')->name('edit');
-        Route::get('/{helbDeduction}', 'show')->name('show');
-        Route::put('/{helbDeduction}', 'update')->name('update');
-        Route::patch('/{helbDeduction}', 'update')->name('update.patch');
-        Route::delete('/{helbDeduction}', 'destroy')->name('destroy');
-    });
+    Route::prefix('helb-deductions')
+        ->name('helb-deductions.')
+        ->controller(HelbDeductionController::class)
+        ->group(function () {
+            Route::get('/assignment', 'assignment')->name('assignment');
+            Route::post('/assignment', 'assign')->name('assign');
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::post('/{helbDeduction}/activate', 'activate')->name('activate');
+            Route::post('/{helbDeduction}/deactivate', 'deactivate')->name('deactivate');
+            Route::post('/{helbDeduction}/complete', 'complete')->name('complete');
+            Route::post('/{helbDeduction}/unassign', 'unassign')->name('unassign');
+            Route::get('/{helbDeduction}/edit', 'edit')->name('edit');
+            Route::get('/{helbDeduction}', 'show')->name('show');
+            Route::put('/{helbDeduction}', 'update')->name('update');
+            Route::patch('/{helbDeduction}', 'update')->name('update.patch');
+            Route::delete('/{helbDeduction}', 'destroy')->name('destroy');
+        });
 
     /*
     |--------------------------------------------------------------------------
@@ -855,7 +870,37 @@ Route::middleware('auth')->group(function () {
         'regenerate',
     ])->name('statutory-returns.regenerate');
 
+    Route::get(
+        'statutory-returns/p10-review/latest',
+        [P10ReviewController::class, 'latestReview']
+    )->name('statutory-returns.p10-review.latest');
+
     Route::resource('statutory-returns', StatutoryReturnController::class);
+
+    Route::get(
+        'statutory-returns/{statutoryReturn}/p10-review',
+        [P10ReviewController::class, 'show']
+    )->name('statutory-returns.p10-review');
+
+    Route::get(
+        'statutory-returns/{statutoryReturn}/p10-employees/{employeeDetail}/edit',
+        [P10ReviewController::class, 'editEmployee']
+    )->name('statutory-returns.p10-employee.edit');
+
+    Route::put(
+        'statutory-returns/{statutoryReturn}/p10-employees/{employeeDetail}',
+        [P10ReviewController::class, 'updateEmployee']
+    )->name('statutory-returns.p10-employee.update');
+
+    Route::get(
+        'statutory-returns/{statutoryReturn}/p10-export-csv',
+        [P10ReviewController::class, 'exportCsv']
+    )->name('statutory-returns.p10-export-csv');
+
+    Route::post(
+        'statutory-returns/{statutoryReturn}/prepare-p10',
+        [StatutoryReturnController::class, 'prepareP10']
+    )->name('statutory-returns.prepare-p10');
 
     /*
     |--------------------------------------------------------------------------
@@ -908,15 +953,22 @@ Route::middleware('auth')->group(function () {
             ->only(['index', 'create', 'store', 'show', 'edit', 'update'])
             ->names('applications');
     });
-            Route::get('/salary-calculator', [
-            SalaryCalculatorController::class,
-            'index',
-        ])->name('salary-calculator.index');
 
-        Route::post('/salary-calculator/calculate', [
-            SalaryCalculatorController::class,
-            'calculate',
-        ])->name('salary-calculator.calculate');
+    /*
+    |--------------------------------------------------------------------------
+    | Salary Calculator
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/salary-calculator', [
+        SalaryCalculatorController::class,
+        'index',
+    ])->name('salary-calculator.index');
+
+    Route::post('/salary-calculator/calculate', [
+        SalaryCalculatorController::class,
+        'calculate',
+    ])->name('salary-calculator.calculate');
 
     /*
     |--------------------------------------------------------------------------
@@ -925,6 +977,7 @@ Route::middleware('auth')->group(function () {
     */
 
     Route::prefix('reports')->name('reports.')->group(function () {
+
         Route::get('/payroll-register', [
             PayrollRegisterReportController::class,
             'index',
@@ -993,7 +1046,8 @@ Route::middleware('auth')->group(function () {
                     'export',
                 ])->name('export');
             });
-            Route::get('/p9a', [
+
+        Route::get('/p9a', [
             P9AReportController::class,
             'index',
         ])->name('p9a.index');
@@ -1002,10 +1056,11 @@ Route::middleware('auth')->group(function () {
             P9AReportController::class,
             'print',
         ])->name('p9a.print');
+
         Route::get('/p9a/exports', [
-        P9AExportController::class,
-        'index',
-            ])->name('p9a.exports.index');
+            P9AExportController::class,
+            'index',
+        ])->name('p9a.exports.index');
 
         Route::post('/p9a/exports', [
             P9AExportController::class,
@@ -1028,9 +1083,81 @@ Route::middleware('auth')->group(function () {
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/print', 'print')->name('print');
-        
             });
     });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Asset Management - Categories
+    |--------------------------------------------------------------------------
+    */
+
+    Route::resource('asset-categories', AssetCategoryController::class);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Asset Management
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post(
+        'assets/bulk-move-location',
+        [AssetController::class, 'bulkMoveLocation']
+    )->name('assets.bulk-move-location');
+
+    Route::post(
+        'assets/{asset}/move-location',
+        [AssetController::class, 'moveLocation']
+    )->name('assets.move-location');
+
+    Route::post(
+        'assets/{asset}/correct',
+        [AssetController::class, 'correct']
+    )->name('assets.correct');
+
+    Route::resource('assets', AssetController::class);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Asset Transactions
+    |--------------------------------------------------------------------------
+    */
+
+    Route::prefix('assets')
+        ->name('assets.')
+        ->controller(AssetTransactionController::class)
+        ->group(function () {
+
+            Route::post(
+                '{asset}/issue',
+                'issue'
+            )->name('issue');
+
+            Route::post(
+                'assignments/{assignment}/return',
+                'returnAssignment'
+            )->name('assignments.return');
+
+            Route::post(
+                'assignments/{assignment}/transfer',
+                'transferAssignment'
+            )->name('assignments.transfer');
+
+            Route::post(
+                '{asset}/maintenance',
+                'startMaintenance'
+            )->name('maintenance.start');
+
+            Route::post(
+                'maintenance/{maintenance}/complete',
+                'completeMaintenance'
+            )->name('maintenance.complete');
+
+            Route::post(
+                '{asset}/dispose',
+                'dispose'
+            )->name('dispose');
+        });
 });
 
 /*

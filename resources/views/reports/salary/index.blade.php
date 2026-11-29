@@ -5,35 +5,21 @@
             --kp-primary: #0d4154;
             --kp-primary-dark: #092f3d;
             --kp-primary-soft: #eaf3f6;
-
             --kp-border: #d9e5e9;
             --kp-border-dark: #c5d7dd;
-
             --kp-text: #17313b;
             --kp-muted: #6b7f87;
-
             --kp-success: #16794c;
             --kp-success-soft: #eaf7f0;
-
             --kp-warning: #a86b00;
             --kp-warning-soft: #fff7e6;
-
             --kp-danger: #b42318;
             --kp-danger-soft: #fff0ee;
-
             --kp-white: #ffffff;
             --kp-bg: #f5f8f9;
-
-            --kp-shadow:
-                0 8px 24px rgba(13, 65, 84, 0.07);
-
-            --kp-shadow-sm:
-                0 4px 14px rgba(13, 65, 84, 0.055);
+            --kp-shadow: 0 8px 24px rgba(13, 65, 84, 0.07);
+            --kp-shadow-sm: 0 4px 14px rgba(13, 65, 84, 0.055);
         }
-
-        /* ================================================================
-           PAGE
-        ================================================================= */
 
         .kp-salary-page {
             width: 100%;
@@ -50,10 +36,6 @@
         .kp-salary-page *::after {
             box-sizing: border-box;
         }
-
-        /* ================================================================
-           PAGE HEADER
-        ================================================================= */
 
         .kp-page-header {
             display: flex;
@@ -91,10 +73,6 @@
             flex-shrink: 0;
         }
 
-        /* ================================================================
-           BUTTONS
-        ================================================================= */
-
         .kp-btn {
             display: inline-flex;
             align-items: center;
@@ -110,12 +88,8 @@
             text-decoration: none;
             cursor: pointer;
             white-space: nowrap;
-            transition:
-                background .18s ease,
-                border-color .18s ease,
-                color .18s ease,
-                box-shadow .18s ease,
-                transform .18s ease;
+            transition: background .18s ease, border-color .18s ease,
+                color .18s ease, box-shadow .18s ease, transform .18s ease;
         }
 
         .kp-btn:hover {
@@ -153,10 +127,6 @@
             border-color: var(--kp-border-dark);
         }
 
-        /* ================================================================
-           COMMON CARD
-        ================================================================= */
-
         .kp-card {
             background: var(--kp-white);
             border: 1px solid var(--kp-border);
@@ -171,11 +141,7 @@
             justify-content: space-between;
             gap: 16px;
             padding: 15px 18px;
-            background: linear-gradient(
-                90deg,
-                #ffffff 0%,
-                #f8fbfc 100%
-            );
+            background: linear-gradient(90deg, #ffffff 0%, #f8fbfc 100%);
             border-bottom: 1px solid var(--kp-border);
         }
 
@@ -217,10 +183,6 @@
             font-size: 16px;
             line-height: 1.4;
         }
-
-        /* ================================================================
-           FILTER CARD
-        ================================================================= */
 
         .kp-filter-card {
             margin-bottom: 16px;
@@ -272,9 +234,7 @@
             font-family: inherit;
             font-size: 16px;
             line-height: 1.3;
-            transition:
-                border-color .18s ease,
-                box-shadow .18s ease,
+            transition: border-color .18s ease, box-shadow .18s ease,
                 background .18s ease;
         }
 
@@ -286,8 +246,7 @@
         .kp-input:focus,
         .kp-select:focus {
             border-color: var(--kp-primary);
-            box-shadow:
-                0 0 0 3px rgba(13, 65, 84, 0.09);
+            box-shadow: 0 0 0 3px rgba(13, 65, 84, 0.09);
         }
 
         .kp-filter-actions {
@@ -314,14 +273,9 @@
             line-height: 1.35;
         }
 
-        /* ================================================================
-           SUMMARY CARDS
-        ================================================================= */
-
         .kp-summary-grid {
             display: grid;
-            grid-template-columns:
-                repeat(6, minmax(0, 1fr));
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 12px;
             margin-bottom: 16px;
         }
@@ -348,11 +302,7 @@
         }
 
         .kp-summary-card.success {
-            background: linear-gradient(
-                135deg,
-                #ffffff 0%,
-                #fbfefc 100%
-            );
+            background: linear-gradient(135deg, #ffffff 0%, #fbfefc 100%);
         }
 
         .kp-summary-card.success::before {
@@ -360,11 +310,7 @@
         }
 
         .kp-summary-card.warning {
-            background: linear-gradient(
-                135deg,
-                #ffffff 0%,
-                #fffdf8 100%
-            );
+            background: linear-gradient(135deg, #ffffff 0%, #fffdf8 100%);
         }
 
         .kp-summary-card.warning::before {
@@ -372,11 +318,7 @@
         }
 
         .kp-summary-card.danger {
-            background: linear-gradient(
-                135deg,
-                #ffffff 0%,
-                #fffafa 100%
-            );
+            background: linear-gradient(135deg, #ffffff 0%, #fffafa 100%);
         }
 
         .kp-summary-card.danger::before {
@@ -425,10 +367,6 @@
             line-height: 1.35;
         }
 
-        /* ================================================================
-           REPORT CARD
-        ================================================================= */
-
         .kp-report-card {
             margin-bottom: 16px;
         }
@@ -439,11 +377,7 @@
             justify-content: space-between;
             gap: 16px;
             padding: 15px 18px;
-            background: linear-gradient(
-                90deg,
-                #ffffff 0%,
-                #f8fbfc 100%
-            );
+            background: linear-gradient(90deg, #ffffff 0%, #f8fbfc 100%);
             border-bottom: 1px solid var(--kp-border);
         }
 
@@ -465,10 +399,6 @@
         .kp-report-body {
             padding: 0;
         }
-
-        /* ================================================================
-           TABLE
-        ================================================================= */
 
         .kp-table-wrap {
             width: 100%;
@@ -541,10 +471,6 @@
             text-align: center;
         }
 
-        /* ================================================================
-           EMPLOYEE
-        ================================================================= */
-
         .kp-employee {
             display: flex;
             align-items: center;
@@ -589,10 +515,6 @@
             line-height: 1.3;
         }
 
-        /* ================================================================
-           MONEY
-        ================================================================= */
-
         .kp-money {
             font-variant-numeric: tabular-nums;
             text-align: right;
@@ -612,10 +534,6 @@
             color: var(--kp-warning);
             font-weight: 800;
         }
-
-        /* ================================================================
-           TABLE FOOTER
-        ================================================================= */
 
         .kp-table tfoot td {
             padding: 14px 11px;
@@ -637,14 +555,9 @@
             padding-right: 18px;
         }
 
-        /* ================================================================
-           FOOTER SUMMARY
-        ================================================================= */
-
         .kp-footer-summary {
             display: grid;
-            grid-template-columns:
-                repeat(5, minmax(0, 1fr));
+            grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 10px;
             padding: 14px 18px 16px;
             background: #fbfcfd;
@@ -698,10 +611,6 @@
             font-weight: 800;
         }
 
-        /* ================================================================
-           EMPTY STATE
-        ================================================================= */
-
         .kp-empty-state {
             display: flex;
             align-items: center;
@@ -749,24 +658,17 @@
             line-height: 1.55;
         }
 
-        /* ================================================================
-           RESPONSIVE
-        ================================================================= */
-
         @media (max-width: 1500px) {
             .kp-filter-grid {
-                grid-template-columns:
-                    repeat(3, minmax(0, 1fr));
+                grid-template-columns: repeat(3, minmax(0, 1fr));
             }
 
             .kp-summary-grid {
-                grid-template-columns:
-                    repeat(3, minmax(0, 1fr));
+                grid-template-columns: repeat(3, minmax(0, 1fr));
             }
 
             .kp-footer-summary {
-                grid-template-columns:
-                    repeat(3, minmax(0, 1fr));
+                grid-template-columns: repeat(3, minmax(0, 1fr));
             }
         }
 
@@ -786,18 +688,15 @@
             }
 
             .kp-filter-grid {
-                grid-template-columns:
-                    repeat(2, minmax(0, 1fr));
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
 
             .kp-summary-grid {
-                grid-template-columns:
-                    repeat(2, minmax(0, 1fr));
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
 
             .kp-footer-summary {
-                grid-template-columns:
-                    repeat(2, minmax(0, 1fr));
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
 
@@ -848,12 +747,7 @@
             }
         }
 
-        /* ================================================================
-           PRINT
-        ================================================================= */
-
         @media print {
-
             .kp-salary-page {
                 padding: 0;
             }
@@ -868,8 +762,7 @@
             }
 
             .kp-summary-grid {
-                grid-template-columns:
-                    repeat(3, minmax(0, 1fr));
+                grid-template-columns: repeat(3, minmax(0, 1fr));
                 gap: 7px;
                 margin-bottom: 10px;
             }
@@ -944,8 +837,7 @@
             }
 
             .kp-footer-summary {
-                grid-template-columns:
-                    repeat(2, minmax(0, 1fr));
+                grid-template-columns: repeat(2, minmax(0, 1fr));
                 padding: 7px;
                 gap: 6px;
             }
@@ -989,6 +881,10 @@
         ];
 
         $rows = $report['rows'] ?? collect();
+
+        if (!$rows instanceof \Illuminate\Support\Collection) {
+            $rows = collect($rows);
+        }
 
         $formatMoney = function ($value) {
             return 'KES ' . number_format((float) ($value ?? 0), 2);
@@ -1042,122 +938,171 @@
             'position_id' => $selectedPosition,
             'employment_status' => $selectedEmploymentStatus,
         ], fn ($value) => $value !== null && $value !== '');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Dynamic Individual Deduction Columns
+        |--------------------------------------------------------------------------
+        */
+
+        $deductionColumns = collect($report['deduction_columns'] ?? [])
+            ->map(function ($column, $key) {
+                if (is_array($column)) {
+                    return [
+                        'key' => $column['key'] ?? $key,
+                        'label' => $column['label']
+                            ?? $column['name']
+                            ?? $column['key']
+                            ?? $key,
+                    ];
+                }
+
+                return [
+                    'key' => $key,
+                    'label' => $column,
+                ];
+            })
+            ->filter(fn ($column) => !empty($column['key']))
+            ->values();
+
+        /*
+         * Fallback: discover deduction columns directly from report rows
+         * if the service has not supplied deduction_columns.
+         */
+        if ($deductionColumns->isEmpty()) {
+            $discoveredDeductions = [];
+
+            foreach ($rows as $row) {
+                foreach (($row['deduction_lines'] ?? []) as $key => $line) {
+                    if (!is_array($line)) {
+                        continue;
+                    }
+
+                    $lineKey = $line['key'] ?? $key;
+
+                    if (!$lineKey) {
+                        continue;
+                    }
+
+                    $discoveredDeductions[$lineKey] = [
+                        'key' => $lineKey,
+                        'label' => $line['label']
+                            ?? $line['name']
+                            ?? $lineKey,
+                    ];
+                }
+            }
+
+            $deductionColumns = collect(array_values($discoveredDeductions));
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Individual Deduction Amount
+        |--------------------------------------------------------------------------
+        */
+
+        $getDeductionAmount = function ($row, $key) {
+            $lines = $row['deduction_lines'] ?? [];
+
+            if (!is_array($lines)) {
+                return 0;
+            }
+
+            $line = $lines[$key] ?? null;
+
+            if (is_array($line)) {
+                return (float) ($line['amount'] ?? 0);
+            }
+
+            return is_numeric($line) ? (float) $line : 0;
+        };
+
+        /*
+        |--------------------------------------------------------------------------
+        | Individual Deduction Totals
+        |--------------------------------------------------------------------------
+        */
+
+        $getDeductionTotal = function ($key) use ($rows, $getDeductionAmount) {
+            return $rows->sum(
+                fn ($row) => $getDeductionAmount($row, $key)
+            );
+        };
     @endphp
 
     <div class="kp-salary-page">
 
-        {{-- ================================================================
-             PAGE HEADER
-        ================================================================= --}}
+        {{-- PAGE HEADER --}}
 
         <div class="kp-page-header">
 
             <div class="kp-page-title-wrap">
-
-                <h1 class="kp-page-title">
-                    Salary Report
-                </h1>
+                <h1 class="kp-page-title">Salary Report</h1>
 
                 <p class="kp-page-subtitle">
                     Management view of employee salaries, allowances,
                     deductions and total employment cost.
                 </p>
-
             </div>
 
             @if($hasReport)
-
                 <div class="kp-header-actions">
-
                     <a
                         href="{{ route('reports.salary.print', $printQuery) }}"
                         target="_blank"
                         rel="noopener"
                         class="kp-btn kp-btn-primary"
                     >
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            aria-hidden="true"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5h-2M6 14h12v6H6z"
-                            />
+                        <svg viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8"
+                             aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                  d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5h-2M6 14h12v6H6z"/>
                         </svg>
-
                         Print Report
                     </a>
-
                 </div>
-
             @endif
 
         </div>
 
-        {{-- ================================================================
-             FILTER CARD
-        ================================================================= --}}
+        {{-- FILTER CARD --}}
 
         <div class="kp-card kp-filter-card">
 
             <div class="kp-card-head">
-
                 <div class="kp-card-head-left">
 
                     <span class="kp-card-icon">
-
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            aria-hidden="true"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M4 6h16M7 12h10M10 18h4"
-                            />
+                        <svg viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8"
+                             aria-hidden="true">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M4 6h16M7 12h10M10 18h4"/>
                         </svg>
-
                     </span>
 
                     <div>
-
-                        <h2 class="kp-card-title">
-                            Report Filters
-                        </h2>
-
+                        <h2 class="kp-card-title">Report Filters</h2>
                         <p class="kp-card-description">
                             Select the payroll period and optional employee criteria.
                         </p>
-
                     </div>
 
                 </div>
-
             </div>
 
             <div class="kp-filter-body">
 
-                <form
-                    method="GET"
-                    action="{{ route('reports.salary.index') }}"
-                >
+                <form method="GET" action="{{ route('reports.salary.index') }}">
 
                     <div class="kp-filter-grid">
 
-                        {{-- Payroll Period --}}
-
                         <div class="kp-field">
-
                             <label for="payroll_period_id">
-                                Payroll Period
-                                <span class="required">*</span>
+                                Payroll Period <span class="required">*</span>
                             </label>
 
                             <select
@@ -1166,13 +1111,9 @@
                                 class="kp-select"
                                 required
                             >
-
-                                <option value="">
-                                    Select payroll period
-                                </option>
+                                <option value="">Select payroll period</option>
 
                                 @foreach($periods as $period)
-
                                     @php
                                         $periodText =
                                             ($period->name ?? null)
@@ -1191,74 +1132,38 @@
                                     >
                                         {{ $periodText }}
                                     </option>
-
                                 @endforeach
-
                             </select>
 
                             @error('payroll_period_id')
-
-                                <div class="kp-error">
-                                    {{ $message }}
-                                </div>
-
+                                <div class="kp-error">{{ $message }}</div>
                             @enderror
-
                         </div>
 
-                        {{-- Department --}}
-
                         <div class="kp-field">
+                            <label for="department_id">Department</label>
 
-                            <label for="department_id">
-                                Department
-                            </label>
-
-                            <select
-                                id="department_id"
-                                name="department_id"
-                                class="kp-select"
-                            >
-
-                                <option value="">
-                                    All Departments
-                                </option>
+                            <select id="department_id" name="department_id" class="kp-select">
+                                <option value="">All Departments</option>
 
                                 @foreach($departments as $department)
-
                                     <option
                                         value="{{ $department->id }}"
                                         @selected((string) $selectedDepartment === (string) $department->id)
                                     >
                                         {{ $department->name }}
                                     </option>
-
                                 @endforeach
-
                             </select>
-
                         </div>
 
-                        {{-- Employee --}}
-
                         <div class="kp-field">
+                            <label for="employee_id">Employee</label>
 
-                            <label for="employee_id">
-                                Employee
-                            </label>
-
-                            <select
-                                id="employee_id"
-                                name="employee_id"
-                                class="kp-select"
-                            >
-
-                                <option value="">
-                                    All Employees
-                                </option>
+                            <select id="employee_id" name="employee_id" class="kp-select">
+                                <option value="">All Employees</option>
 
                                 @foreach($employees as $employee)
-
                                     @php
                                         $employeeName =
                                             ($employee->full_name ?? null)
@@ -1288,94 +1193,57 @@
                                             — {{ $employeeNumber }}
                                         @endif
                                     </option>
-
                                 @endforeach
-
                             </select>
-
                         </div>
 
-                        {{-- Position --}}
-
                         <div class="kp-field">
+                            <label for="position_id">Position</label>
 
-                            <label for="position_id">
-                                Position
-                            </label>
-
-                            <select
-                                id="position_id"
-                                name="position_id"
-                                class="kp-select"
-                            >
-
-                                <option value="">
-                                    All Positions
-                                </option>
+                            <select id="position_id" name="position_id" class="kp-select">
+                                <option value="">All Positions</option>
 
                                 @foreach($positions as $position)
-
                                     <option
                                         value="{{ $position->id }}"
                                         @selected((string) $selectedPosition === (string) $position->id)
                                     >
                                         {{ $position->name }}
                                     </option>
-
                                 @endforeach
-
                             </select>
-
                         </div>
 
-                        {{-- Employment Status --}}
-
                         <div class="kp-field">
-
-                            <label for="employment_status">
-                                Employment Status
-                            </label>
+                            <label for="employment_status">Employment Status</label>
 
                             <select
                                 id="employment_status"
                                 name="employment_status"
                                 class="kp-select"
                             >
+                                <option value="">All Statuses</option>
 
-                                <option value="">
-                                    All Statuses
-                                </option>
-
-                                <option
-                                    value="active"
-                                    @selected($selectedEmploymentStatus === 'active')
-                                >
+                                <option value="active"
+                                    @selected($selectedEmploymentStatus === 'active')>
                                     Active
                                 </option>
 
-                                <option
-                                    value="inactive"
-                                    @selected($selectedEmploymentStatus === 'inactive')
-                                >
+                                <option value="inactive"
+                                    @selected($selectedEmploymentStatus === 'inactive')>
                                     Inactive
                                 </option>
 
-                                <option
-                                    value="on_leave"
-                                    @selected($selectedEmploymentStatus === 'on_leave')
-                                >
+                                <option value="on_leave"
+                                    @selected($selectedEmploymentStatus === 'on_leave')>
                                     On Leave
                                 </option>
 
-                                <option
-                                    value="terminated"
-                                    @selected($selectedEmploymentStatus === 'terminated')
-                                >
+                                <option value="terminated"
+                                    @selected($selectedEmploymentStatus === 'terminated')>
                                     Terminated
                                 </option>
-
                             </select>
-
                         </div>
 
                     </div>
@@ -1386,39 +1254,19 @@
                             Payroll figures are taken from the processed payroll snapshot.
                         </span>
 
-                        <a
-                            href="{{ route('reports.salary.index') }}"
-                            class="kp-btn kp-btn-light"
-                        >
+                        <a href="{{ route('reports.salary.index') }}"
+                           class="kp-btn kp-btn-light">
                             Reset
                         </a>
 
-                        <button
-                            type="submit"
-                            class="kp-btn kp-btn-primary"
-                        >
-
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.8"
-                                aria-hidden="true"
-                            >
-                                <circle
-                                    cx="11"
-                                    cy="11"
-                                    r="7"
-                                />
-
-                                <path
-                                    stroke-linecap="round"
-                                    d="m20 20-4-4"
-                                />
+                        <button type="submit" class="kp-btn kp-btn-primary">
+                            <svg viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.8"
+                                 aria-hidden="true">
+                                <circle cx="11" cy="11" r="7"/>
+                                <path stroke-linecap="round" d="m20 20-4-4"/>
                             </svg>
-
                             Generate Report
-
                         </button>
 
                     </div>
@@ -1426,48 +1274,30 @@
                 </form>
 
             </div>
-
         </div>
 
-        {{-- ================================================================
-             NO REPORT SELECTED
-        ================================================================= --}}
+        {{-- NO REPORT SELECTED --}}
 
         @if(!$hasReport)
 
             <div class="kp-card kp-report-card">
-
                 <div class="kp-empty-state">
-
                     <div class="kp-empty-inner">
 
                         <span class="kp-empty-icon">
-
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.7"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M6 3h9l3 3v15H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"
-                                />
-
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M14 3v4h4M8 11h8M8 15h8M8 19h5"
-                                />
+                            <svg viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.7"
+                                 aria-hidden="true">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M6 3h9l3 3v15H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M14 3v4h4M8 11h8M8 15h8M8 19h5"/>
                             </svg>
-
                         </span>
 
-                        <h2 class="kp-empty-title">
-                            Select a Payroll Period
-                        </h2>
+                        <h2 class="kp-empty-title">Select a Payroll Period</h2>
 
                         <p class="kp-empty-text">
                             Choose a payroll period above to view employee salary
@@ -1475,133 +1305,77 @@
                         </p>
 
                     </div>
-
                 </div>
-
             </div>
 
         @else
 
-            {{-- ============================================================
-                 SUMMARY CARDS
-            ============================================================= --}}
+            {{-- SUMMARY CARDS --}}
 
             <div class="kp-summary-grid">
 
                 <div class="kp-summary-card">
-
-                    <span class="kp-summary-label">
-                        Employees
-                    </span>
-
+                    <span class="kp-summary-label">Employees</span>
                     <span class="kp-summary-value">
                         {{ number_format((int) ($totals['employee_count'] ?? 0)) }}
                     </span>
-
-                    <span class="kp-summary-meta">
-                        Employees in report
-                    </span>
-
+                    <span class="kp-summary-meta">Employees in report</span>
                 </div>
 
                 <div class="kp-summary-card">
-
-                    <span class="kp-summary-label">
-                        Basic Salary
-                    </span>
-
+                    <span class="kp-summary-label">Basic Salary</span>
                     <span class="kp-summary-value">
                         {{ $formatMoney($totals['basic_salary'] ?? 0) }}
                     </span>
-
-                    <span class="kp-summary-meta">
-                        Total basic pay
-                    </span>
-
+                    <span class="kp-summary-meta">Total basic pay</span>
                 </div>
 
                 <div class="kp-summary-card">
-
-                    <span class="kp-summary-label">
-                        Gross Salary
-                    </span>
-
+                    <span class="kp-summary-label">Gross Salary</span>
                     <span class="kp-summary-value">
                         {{ $formatMoney($totals['gross_salary'] ?? 0) }}
                     </span>
-
-                    <span class="kp-summary-meta">
-                        Total gross earnings
-                    </span>
-
+                    <span class="kp-summary-meta">Total gross earnings</span>
                 </div>
 
                 <div class="kp-summary-card danger">
-
-                    <span class="kp-summary-label">
-                        Deductions
-                    </span>
-
+                    <span class="kp-summary-label">Deductions</span>
                     <span class="kp-summary-value">
                         {{ $formatMoney($totals['employee_deductions'] ?? 0) }}
                     </span>
-
-                    <span class="kp-summary-meta">
-                        Employee deductions
-                    </span>
-
+                    <span class="kp-summary-meta">Employee deductions</span>
                 </div>
 
                 <div class="kp-summary-card success">
-
-                    <span class="kp-summary-label">
-                        Net Salary
-                    </span>
-
+                    <span class="kp-summary-label">Net Salary</span>
                     <span class="kp-summary-value">
                         {{ $formatMoney($totals['net_salary'] ?? 0) }}
                     </span>
-
-                    <span class="kp-summary-meta">
-                        Total net pay
-                    </span>
-
+                    <span class="kp-summary-meta">Total net pay</span>
                 </div>
 
                 <div class="kp-summary-card warning">
-
-                    <span class="kp-summary-label">
-                        Employer Cost
-                    </span>
-
+                    <span class="kp-summary-label">Employer Cost</span>
                     <span class="kp-summary-value">
                         {{ $formatMoney($totals['total_employer_cost'] ?? 0) }}
                     </span>
-
                     <span class="kp-summary-meta">
                         Gross + employer contributions
                     </span>
-
                 </div>
 
             </div>
 
-            {{-- ============================================================
-                 REPORT TABLE
-            ============================================================= --}}
+            {{-- REPORT TABLE --}}
 
             <div class="kp-card kp-report-card">
 
                 <div class="kp-report-head">
 
                     <div>
-
-                        <h2 class="kp-report-title">
-                            Employee Salary Details
-                        </h2>
+                        <h2 class="kp-report-title">Employee Salary Details</h2>
 
                         <p class="kp-report-meta">
-
                             {{ $periodLabel }}
 
                             @if(!empty($report['run']))
@@ -1610,38 +1384,25 @@
 
                             · {{ number_format($totals['employee_count'] ?? 0) }}
                             employee(s)
-
                         </p>
-
                     </div>
 
                     <div class="kp-header-actions">
-
                         <a
                             href="{{ route('reports.salary.print', $printQuery) }}"
                             target="_blank"
                             rel="noopener"
                             class="kp-btn kp-btn-light"
                         >
-
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.8"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5h-2M6 14h12v6H6z"
-                                />
+                            <svg viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.8"
+                                 aria-hidden="true">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5h-2M6 14h12v6H6z"/>
                             </svg>
-
                             Print
-
                         </a>
-
                     </div>
 
                 </div>
@@ -1651,31 +1412,17 @@
                     @if($rows->isEmpty())
 
                         <div class="kp-empty-state">
-
                             <div class="kp-empty-inner">
 
                                 <span class="kp-empty-icon">
-
-                                    <svg
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="1.7"
-                                        aria-hidden="true"
-                                    >
-                                        <circle
-                                            cx="12"
-                                            cy="8"
-                                            r="3"
-                                        />
-
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            d="M5 20a7 7 0 0 1 14 0"
-                                        />
+                                    <svg viewBox="0 0 24 24" fill="none"
+                                         stroke="currentColor" stroke-width="1.7"
+                                         aria-hidden="true">
+                                        <circle cx="12" cy="8" r="3"/>
+                                        <path stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              d="M5 20a7 7 0 0 1 14 0"/>
                                     </svg>
-
                                 </span>
 
                                 <h2 class="kp-empty-title">
@@ -1689,7 +1436,6 @@
                                 </p>
 
                             </div>
-
                         </div>
 
                     @else
@@ -1699,63 +1445,33 @@
                             <table class="kp-table">
 
                                 <thead>
-
                                     <tr>
+                                        <th>#</th>
+                                        <th>Employee</th>
+                                        <th>Department</th>
+                                        <th>Position</th>
 
-                                        <th>
-                                            #
-                                        </th>
+                                        <th class="text-right">Basic Salary</th>
+                                        <th class="text-right">Housing</th>
+                                        <th class="text-right">Transport</th>
+                                        <th class="text-right">Other Allowances</th>
 
-                                        <th>
-                                            Employee
-                                        </th>
+                                        <th class="text-right">Gross Salary</th>
 
-                                        <th>
-                                            Department
-                                        </th>
+                                        {{-- Aggregate deductions --}}
+                                        <th class="text-right">Total Deductions</th>
 
-                                        <th>
-                                            Position
-                                        </th>
+                                        {{-- Individual deduction columns --}}
+                                        @foreach($deductionColumns as $column)
+                                            <th class="text-right">
+                                                {{ $column['label'] }}
+                                            </th>
+                                        @endforeach
 
-                                        <th class="text-right">
-                                            Basic Salary
-                                        </th>
-
-                                        <th class="text-right">
-                                            Housing
-                                        </th>
-
-                                        <th class="text-right">
-                                            Transport
-                                        </th>
-
-                                        <th class="text-right">
-                                            Other Allowances
-                                        </th>
-
-                                        <th class="text-right">
-                                            Gross Salary
-                                        </th>
-
-                                        <th class="text-right">
-                                            Deductions
-                                        </th>
-
-                                        <th class="text-right">
-                                            Net Salary
-                                        </th>
-
-                                        <th class="text-right">
-                                            Employer Contributions
-                                        </th>
-
-                                        <th class="text-right">
-                                            Employer Cost
-                                        </th>
-
+                                        <th class="text-right">Net Salary</th>
+                                        <th class="text-right">Employer Contributions</th>
+                                        <th class="text-right">Employer Cost</th>
                                     </tr>
-
                                 </thead>
 
                                 <tbody>
@@ -1774,12 +1490,9 @@
 
                                         <tr>
 
-                                            <td>
-                                                {{ $index + 1 }}
-                                            </td>
+                                            <td>{{ $index + 1 }}</td>
 
                                             <td>
-
                                                 <div class="kp-employee">
 
                                                     <span class="kp-avatar">
@@ -1793,26 +1506,18 @@
                                                         </span>
 
                                                         @if($employeeNumber)
-
                                                             <span class="kp-employee-number">
                                                                 {{ $employeeNumber }}
                                                             </span>
-
                                                         @endif
 
                                                     </span>
-
                                                 </div>
-
                                             </td>
 
-                                            <td>
-                                                {{ $row['department'] ?? '—' }}
-                                            </td>
+                                            <td>{{ $row['department'] ?? '—' }}</td>
 
-                                            <td>
-                                                {{ $row['position'] ?? '—' }}
-                                            </td>
+                                            <td>{{ $row['position'] ?? '—' }}</td>
 
                                             <td class="text-right kp-money">
                                                 {{ $formatMoney($row['basic_salary'] ?? 0) }}
@@ -1834,9 +1539,19 @@
                                                 {{ $formatMoney($row['gross_salary'] ?? 0) }}
                                             </td>
 
+                                            {{-- Total employee deductions --}}
                                             <td class="text-right kp-money">
                                                 {{ $formatMoney($row['employee_deductions'] ?? 0) }}
                                             </td>
+
+                                            {{-- Individual deduction amounts --}}
+                                            @foreach($deductionColumns as $column)
+                                                <td class="text-right kp-money">
+                                                    {{ $formatMoney(
+                                                        $getDeductionAmount($row, $column['key'])
+                                                    ) }}
+                                                </td>
+                                            @endforeach
 
                                             <td class="text-right kp-money kp-net">
                                                 {{ $formatMoney($row['net_salary'] ?? 0) }}
@@ -1857,12 +1572,9 @@
                                 </tbody>
 
                                 <tfoot>
-
                                     <tr>
 
-                                        <td colspan="4">
-                                            GRAND TOTAL
-                                        </td>
+                                        <td colspan="4">GRAND TOTAL</td>
 
                                         <td class="text-right">
                                             {{ $formatMoney($totals['basic_salary'] ?? 0) }}
@@ -1888,6 +1600,15 @@
                                             {{ $formatMoney($totals['employee_deductions'] ?? 0) }}
                                         </td>
 
+                                        {{-- Individual deduction grand totals --}}
+                                        @foreach($deductionColumns as $column)
+                                            <td class="text-right">
+                                                {{ $formatMoney(
+                                                    $getDeductionTotal($column['key'])
+                                                ) }}
+                                            </td>
+                                        @endforeach
+
                                         <td class="text-right">
                                             {{ $formatMoney($totals['net_salary'] ?? 0) }}
                                         </td>
@@ -1901,16 +1622,13 @@
                                         </td>
 
                                     </tr>
-
                                 </tfoot>
 
                             </table>
 
                         </div>
 
-                        {{-- =================================================
-                             REPORT FOOTER SUMMARY
-                        ================================================== --}}
+                        {{-- REPORT FOOTER SUMMARY --}}
 
                         <div class="kp-footer-summary">
 

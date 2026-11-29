@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StorePayrollRunRequest;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollRun;
 use App\Services\Payroll\PayrollApprovalService;
@@ -9,6 +10,8 @@ use App\Services\Payroll\PayrollProcessingService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PayrollRunController extends Controller
@@ -27,57 +30,138 @@ class PayrollRunController extends Controller
 
     /*
     |--------------------------------------------------------------------------
+    | Company Isolation
+    |--------------------------------------------------------------------------
+    */
+
+    protected function companyId(): int
+    {
+        $companyId = auth()->user()?->company_id;
+
+        if (! $companyId) {
+            abort(403, 'Your account is not linked to a company.');
+        }
+
+        return (int) $companyId;
+    }
+
+    protected function ensureRunBelongsToCompany(
+        PayrollRun $payrollRun
+    ): void {
+        if ((int) $payrollRun->company_id !== $this->companyId()) {
+            abort(404, 'Payroll run not found.');
+        }
+    }
+
+    protected function findCompanyRun(int $runId): PayrollRun
+    {
+        return PayrollRun::query()
+            ->where('company_id', $this->companyId())
+            ->findOrFail($runId);
+    }
+
+    protected function findCompanyPeriod(int $periodId): PayrollPeriod
+    {
+        return PayrollPeriod::query()
+            ->where('company_id', $this->companyId())
+            ->findOrFail($periodId);
+    }
+
+    /**
+     * Ensure a period is eligible for a new payroll run.
+     */
+    protected function ensurePeriodCanStartRun(
+        PayrollPeriod $period
+    ): void {
+        if ($period->isClosed()) {
+            abort(422, 'This payroll period is closed and cannot be processed.');
+        }
+
+        if ($period->isPaid()) {
+            abort(422, 'This payroll period has already been paid.');
+        }
+
+        if ($period->isApproved()) {
+            abort(422, 'This payroll period has already been approved.');
+        }
+
+        if ($period->isProcessing()) {
+            abort(422, 'This payroll period is already being processed.');
+        }
+
+        if ($period->isProcessed()) {
+            abort(
+                422,
+                'This payroll period has already been processed. Review or recalculate the existing payroll run instead.'
+            );
+        }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | Index
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Display payroll runs and calculate summary statistics.
-     */
     public function index(Request $request): View
     {
+        $companyId = $this->companyId();
+
         $stats = [
-            'total' => PayrollRun::query()->count(),
+            'total' => PayrollRun::query()
+                ->where('company_id', $companyId)
+                ->count(),
 
             'draft' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_DRAFT)
                 ->count(),
 
             'processing' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_PROCESSING)
                 ->count(),
 
             'processed' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_PROCESSED)
                 ->count(),
 
             'reviewed' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_REVIEWED)
                 ->count(),
 
             'approved' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_APPROVED)
                 ->count(),
 
             'posted' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_POSTED)
                 ->count(),
 
             'cancelled' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_CANCELLED)
                 ->count(),
 
             'gross_pay' => (float) PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->sum('gross_pay'),
 
             'net_pay' => (float) PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->sum('net_pay'),
 
             'total_deductions' => (float) PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->sum('total_deductions'),
         ];
 
         $query = PayrollRun::query()
+            ->where('company_id', $companyId)
             ->with('payrollPeriod')
             ->latest('id');
 
@@ -96,19 +180,27 @@ class PayrollRunController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = trim(
-                $request->string('search')->toString()
-            );
+            $search = trim($request->string('search')->toString());
 
-            $query->where(function ($searchQuery) use ($search) {
+            $query->where(function ($searchQuery) use (
+                $search,
+                $companyId
+            ) {
                 $searchQuery
                     ->where('run_number', 'like', "%{$search}%")
                     ->orWhereHas(
                         'payrollPeriod',
-                        function ($periodQuery) use ($search) {
+                        function ($periodQuery) use (
+                            $search,
+                            $companyId
+                        ) {
                             $periodQuery
-                                ->where('name', 'like', "%{$search}%")
-                                ->orWhere('code', 'like', "%{$search}%");
+                                ->where('company_id', $companyId)
+                                ->where(function ($nestedQuery) use ($search) {
+                                    $nestedQuery
+                                        ->where('name', 'like', "%{$search}%")
+                                        ->orWhere('code', 'like', "%{$search}%");
+                                });
                         }
                     );
             });
@@ -117,12 +209,14 @@ class PayrollRunController extends Controller
         if ($request->filled('from')) {
             $query->whereHas(
                 'payrollPeriod',
-                function ($periodQuery) use ($request) {
-                    $periodQuery->whereDate(
-                        'start_date',
-                        '>=',
-                        $request->input('from')
-                    );
+                function ($periodQuery) use ($request, $companyId) {
+                    $periodQuery
+                        ->where('company_id', $companyId)
+                        ->whereDate(
+                            'start_date',
+                            '>=',
+                            $request->input('from')
+                        );
                 }
             );
         }
@@ -130,12 +224,14 @@ class PayrollRunController extends Controller
         if ($request->filled('to')) {
             $query->whereHas(
                 'payrollPeriod',
-                function ($periodQuery) use ($request) {
-                    $periodQuery->whereDate(
-                        'start_date',
-                        '<=',
-                        $request->input('to')
-                    );
+                function ($periodQuery) use ($request, $companyId) {
+                    $periodQuery
+                        ->where('company_id', $companyId)
+                        ->whereDate(
+                            'start_date',
+                            '<=',
+                            $request->input('to')
+                        );
                 }
             );
         }
@@ -145,6 +241,7 @@ class PayrollRunController extends Controller
             ->withQueryString();
 
         $payrollPeriods = PayrollPeriod::query()
+            ->where('company_id', $companyId)
             ->orderByDesc('start_date')
             ->get();
 
@@ -175,64 +272,70 @@ class PayrollRunController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Display payrolls awaiting workflow action.
-     *
-     * Posted payrolls are excluded from the default queue but can
-     * be viewed using the Posted status filter.
-     */
     public function approvals(Request $request): View
     {
-        // These statuses appear in the default approval queue.
+        $companyId = $this->companyId();
+
         $statuses = [
             PayrollRun::STATUS_PROCESSED,
             PayrollRun::STATUS_REVIEWED,
             PayrollRun::STATUS_APPROVED,
         ];
 
-        // Posted is available as a filter but is not a pending action.
         $filterStatuses = [
             ...$statuses,
             PayrollRun::STATUS_POSTED,
         ];
 
-        // Statistics are independent of the selected filters.
         $stats = [
             'processed' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_PROCESSED)
                 ->count(),
 
             'reviewed' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_REVIEWED)
                 ->count(),
 
             'approved' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_APPROVED)
                 ->count(),
 
             'posted' => PayrollRun::query()
+                ->where('company_id', $companyId)
                 ->where('status', PayrollRun::STATUS_POSTED)
                 ->count(),
         ];
 
         $query = PayrollRun::query()
+            ->where('company_id', $companyId)
             ->with('payrollPeriod')
             ->latest('id');
 
         if ($request->filled('search')) {
-            $search = trim(
-                $request->string('search')->toString()
-            );
+            $search = trim($request->string('search')->toString());
 
-            $query->where(function ($searchQuery) use ($search) {
+            $query->where(function ($searchQuery) use (
+                $search,
+                $companyId
+            ) {
                 $searchQuery
                     ->where('run_number', 'like', "%{$search}%")
                     ->orWhereHas(
                         'payrollPeriod',
-                        function ($periodQuery) use ($search) {
+                        function ($periodQuery) use (
+                            $search,
+                            $companyId
+                        ) {
                             $periodQuery
-                                ->where('name', 'like', "%{$search}%")
-                                ->orWhere('code', 'like', "%{$search}%");
+                                ->where('company_id', $companyId)
+                                ->where(function ($nestedQuery) use ($search) {
+                                    $nestedQuery
+                                        ->where('name', 'like', "%{$search}%")
+                                        ->orWhere('code', 'like', "%{$search}%");
+                                });
                         }
                     );
             });
@@ -246,11 +349,9 @@ class PayrollRunController extends Controller
             if (in_array($selectedStatus, $filterStatuses, true)) {
                 $query->where('status', $selectedStatus);
             } else {
-                // Ignore invalid status values and use the default queue.
                 $query->whereIn('status', $statuses);
             }
         } else {
-            // Exclude posted payrolls from the default approval queue.
             $query->whereIn('status', $statuses);
         }
 
@@ -278,6 +379,7 @@ class PayrollRunController extends Controller
     public function create(): View
     {
         $payrollPeriods = PayrollPeriod::query()
+            ->where('company_id', $this->companyId())
             ->orderByDesc('start_date')
             ->get();
 
@@ -293,67 +395,71 @@ class PayrollRunController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    public function store(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'payroll_period_id' => [
-                'required',
-                'integer',
-                'exists:payroll_periods,id',
-            ],
+    public function store(
+        StorePayrollRunRequest $request
+    ): RedirectResponse {
+        $companyId = $this->companyId();
+
+        /*
+         * StorePayrollRunRequest validates the selected period
+         * against the authenticated user's company.
+         */
+        $validated = $request->validated();
+
+        /*
+         * Validate the optional run number separately because
+         * the FormRequest currently validates the period and notes.
+         */
+        $runNumberData = $request->validate([
             'run_number' => [
                 'nullable',
                 'string',
                 'max:100',
-                'unique:payroll_runs,run_number',
-            ],
-            'notes' => [
-                'nullable',
-                'string',
-                'max:5000',
+                Rule::unique('payroll_runs', 'run_number')
+                    ->where(function ($query) use ($companyId) {
+                        $query->where('company_id', $companyId);
+                    }),
             ],
         ]);
 
-        $period = PayrollPeriod::query()->findOrFail(
-            $validated['payroll_period_id']
-        );
+        $validated = array_merge($validated, $runNumberData);
 
-        if ($period->isClosed()) {
+        try {
+            $payrollRun = DB::transaction(function () use (
+                $validated,
+                $companyId
+            ) {
+                /*
+                 * Lock the period to prevent two concurrent requests
+                 * from creating a run for the same period.
+                 */
+                $period = PayrollPeriod::query()
+                    ->where('company_id', $companyId)
+                    ->whereKey($validated['payroll_period_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $this->ensurePeriodCanStartRun($period);
+
+                $runNumber = $validated['run_number']
+                    ?? $this->generateRunNumber($period);
+
+                return PayrollRun::query()->create([
+                    'company_id' => $companyId,
+                    'payroll_period_id' => $period->id,
+                    'run_number' => $runNumber,
+                    'status' => PayrollRun::STATUS_DRAFT,
+                    'notes' => $validated['notes'] ?? null,
+                    'created_by' => auth()->id(),
+                ]);
+            });
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
             return back()
                 ->withInput()
                 ->withErrors([
-                    'payroll_period_id' =>
-                        'The payroll period is closed and cannot be used for a new payroll run.',
+                    'payroll_period_id' => $exception->getMessage(),
                 ]);
         }
-
-        if ($period->isPaid()) {
-            return back()
-                ->withInput()
-                ->withErrors([
-                    'payroll_period_id' =>
-                        'The payroll period has already been paid.',
-                ]);
-        }
-
-        if ($period->isApproved()) {
-            return back()
-                ->withInput()
-                ->withErrors([
-                    'payroll_period_id' =>
-                        'The payroll period has already been approved.',
-                ]);
-        }
-
-        $runNumber = $validated['run_number']
-            ?? $this->generateRunNumber($period);
-
-        $payrollRun = PayrollRun::query()->create([
-            'payroll_period_id' => $period->id,
-            'run_number' => $runNumber,
-            'status' => PayrollRun::STATUS_DRAFT,
-            'notes' => $validated['notes'] ?? null,
-        ]);
 
         return redirect()
             ->route('payroll-runs.show', $payrollRun)
@@ -368,6 +474,8 @@ class PayrollRunController extends Controller
 
     public function show(PayrollRun $payrollRun): View
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         $payrollRun->load([
             'payrollPeriod',
             'payrollRunItems' => function ($query) {
@@ -440,6 +548,8 @@ class PayrollRunController extends Controller
 
     public function edit(PayrollRun $payrollRun): View
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         $payrollRun->load('payrollPeriod');
 
         if (
@@ -453,6 +563,7 @@ class PayrollRunController extends Controller
         }
 
         $payrollPeriods = PayrollPeriod::query()
+            ->where('company_id', $this->companyId())
             ->orderByDesc('start_date')
             ->get();
 
@@ -472,6 +583,8 @@ class PayrollRunController extends Controller
         Request $request,
         PayrollRun $payrollRun
     ): RedirectResponse {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         if (
             ! $payrollRun->canProcess()
             && ! $payrollRun->canRecalculate()
@@ -482,18 +595,29 @@ class PayrollRunController extends Controller
             ]);
         }
 
+        $companyId = $this->companyId();
+
         $validated = $request->validate([
             'payroll_period_id' => [
                 'required',
                 'integer',
-                'exists:payroll_periods,id',
+                Rule::exists('payroll_periods', 'id')
+                    ->where(function ($query) use ($companyId) {
+                        $query->where('company_id', $companyId);
+                    }),
             ],
+
             'run_number' => [
                 'required',
                 'string',
                 'max:100',
-                'unique:payroll_runs,run_number,' . $payrollRun->id,
+                Rule::unique('payroll_runs', 'run_number')
+                    ->where(function ($query) use ($companyId) {
+                        $query->where('company_id', $companyId);
+                    })
+                    ->ignore($payrollRun->id),
             ],
+
             'notes' => [
                 'nullable',
                 'string',
@@ -501,42 +625,79 @@ class PayrollRunController extends Controller
             ],
         ]);
 
-        $period = PayrollPeriod::query()->findOrFail(
-            $validated['payroll_period_id']
-        );
+        try {
+            DB::transaction(function () use (
+                $validated,
+                $payrollRun,
+                $companyId
+            ) {
+                $lockedRun = PayrollRun::query()
+                    ->where('company_id', $companyId)
+                    ->whereKey($payrollRun->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-        if ($period->isClosed()) {
+                if (
+                    ! $lockedRun->canProcess()
+                    && ! $lockedRun->canRecalculate()
+                ) {
+                    abort(
+                        422,
+                        'This payroll run can no longer be updated.'
+                    );
+                }
+
+                $period = PayrollPeriod::query()
+                    ->where('company_id', $companyId)
+                    ->whereKey($validated['payroll_period_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($period->isClosed()) {
+                    abort(422, 'The selected payroll period is closed.');
+                }
+
+                if ($period->isPaid()) {
+                    abort(422, 'The selected payroll period has already been paid.');
+                }
+
+                if ($period->isApproved()) {
+                    abort(422, 'The selected payroll period has already been approved.');
+                }
+
+                /*
+                 * If this is a different period, it must not already
+                 * be processing or processed.
+                 *
+                 * The existing period may already be processed when
+                 * editing a run that is eligible for recalculation.
+                 */
+                $samePeriod = (int) $lockedRun->payroll_period_id
+                    === (int) $period->id;
+
+                if (! $samePeriod) {
+                    if ($period->isProcessing()) {
+                        abort(422, 'The selected payroll period is already being processed.');
+                    }
+
+                    if ($period->isProcessed()) {
+                        abort(422, 'The selected payroll period has already been processed.');
+                    }
+                }
+
+                $lockedRun->update([
+                    'payroll_period_id' => $period->id,
+                    'run_number' => $validated['run_number'],
+                    'notes' => $validated['notes'] ?? null,
+                ]);
+            });
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
             return back()
                 ->withInput()
                 ->withErrors([
-                    'payroll_period_id' =>
-                        'The selected payroll period is closed.',
+                    'payroll_run' => $exception->getMessage(),
                 ]);
         }
-
-        if ($period->isPaid()) {
-            return back()
-                ->withInput()
-                ->withErrors([
-                    'payroll_period_id' =>
-                        'The selected payroll period has already been paid.',
-                ]);
-        }
-
-        if ($period->isApproved()) {
-            return back()
-                ->withInput()
-                ->withErrors([
-                    'payroll_period_id' =>
-                        'The selected payroll period has already been approved.',
-                ]);
-        }
-
-        $payrollRun->update([
-            'payroll_period_id' => $period->id,
-            'run_number' => $validated['run_number'],
-            'notes' => $validated['notes'] ?? null,
-        ]);
 
         return redirect()
             ->route('payroll-runs.show', $payrollRun)
@@ -551,6 +712,8 @@ class PayrollRunController extends Controller
 
     public function destroy(PayrollRun $payrollRun): RedirectResponse
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         if (
             ! $payrollRun->canProcess()
             && ! $payrollRun->canRecalculate()
@@ -561,9 +724,26 @@ class PayrollRunController extends Controller
             ]);
         }
 
-        $payrollRun->payrollRunItems()->delete();
+        DB::transaction(function () use ($payrollRun) {
+            $lockedRun = PayrollRun::query()
+                ->where('company_id', $this->companyId())
+                ->whereKey($payrollRun->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $payrollRun->delete();
+            if (
+                ! $lockedRun->canProcess()
+                && ! $lockedRun->canRecalculate()
+            ) {
+                abort(
+                    422,
+                    'This payroll run can no longer be deleted.'
+                );
+            }
+
+            $lockedRun->payrollRunItems()->delete();
+            $lockedRun->delete();
+        });
 
         return redirect()
             ->route('payroll-runs.index')
@@ -578,6 +758,8 @@ class PayrollRunController extends Controller
 
     public function process(PayrollRun $payrollRun): RedirectResponse
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         try {
             $this->payrollProcessingService->process($payrollRun);
 
@@ -588,6 +770,8 @@ class PayrollRunController extends Controller
                     'Payroll run processed successfully. Statutory deductions have been calculated.'
                 );
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -604,6 +788,8 @@ class PayrollRunController extends Controller
 
     public function recalculate(PayrollRun $payrollRun): RedirectResponse
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         try {
             $this->payrollProcessingService->process($payrollRun);
 
@@ -614,6 +800,8 @@ class PayrollRunController extends Controller
                     'Payroll run recalculated successfully. Statutory deductions have been refreshed.'
                 );
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -630,6 +818,8 @@ class PayrollRunController extends Controller
 
     public function review(PayrollRun $payrollRun): RedirectResponse
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         try {
             $this->payrollApprovalService->review($payrollRun);
 
@@ -640,6 +830,8 @@ class PayrollRunController extends Controller
                     'Payroll run marked as reviewed successfully.'
                 );
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -656,6 +848,8 @@ class PayrollRunController extends Controller
 
     public function approve(PayrollRun $payrollRun): RedirectResponse
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         try {
             $this->payrollApprovalService->approve($payrollRun);
 
@@ -663,6 +857,8 @@ class PayrollRunController extends Controller
                 ->route('payroll-runs.show', $payrollRun)
                 ->with('success', 'Payroll run approved successfully.');
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -679,6 +875,8 @@ class PayrollRunController extends Controller
 
     public function post(PayrollRun $payrollRun): RedirectResponse
     {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         try {
             $this->payrollApprovalService->post($payrollRun);
 
@@ -686,6 +884,8 @@ class PayrollRunController extends Controller
                 ->route('payroll-runs.show', $payrollRun)
                 ->with('success', 'Payroll run posted successfully.');
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -704,6 +904,8 @@ class PayrollRunController extends Controller
         Request $request,
         PayrollRun $payrollRun
     ): RedirectResponse {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         $validated = $request->validate([
             'reason' => [
                 'required',
@@ -722,6 +924,8 @@ class PayrollRunController extends Controller
                 ->route('payroll-runs.show', $payrollRun)
                 ->with('success', 'Payroll run cancelled successfully.');
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -740,6 +944,8 @@ class PayrollRunController extends Controller
         Request $request,
         PayrollRun $payrollRun
     ): RedirectResponse {
+        $this->ensureRunBelongsToCompany($payrollRun);
+
         $validated = $request->validate([
             'reason' => [
                 'required',
@@ -758,6 +964,8 @@ class PayrollRunController extends Controller
                 ->route('payroll-runs.show', $payrollRun)
                 ->with('success', 'Payroll run reopened successfully.');
         } catch (\Throwable $exception) {
+            report($exception);
+
             return redirect()
                 ->route('payroll-runs.show', $payrollRun)
                 ->withErrors([
@@ -773,24 +981,38 @@ class PayrollRunController extends Controller
     */
 
     /**
-     * Generate a unique payroll run number.
+     * Generate a unique payroll run number within the company.
      */
     protected function generateRunNumber(PayrollPeriod $period): string
     {
         $periodCode = $period->code
-            ?? Carbon::parse($period->start_date)->format('Ym');
+            ?: Carbon::parse($period->start_date)->format('Ym');
 
         $base = 'PAY-' . $periodCode;
 
+        $companyId = $this->companyId();
+
         $count = PayrollRun::query()
+            ->where('company_id', $companyId)
             ->where('run_number', 'like', $base . '-%')
             ->count();
 
-        return $base . '-' . str_pad(
-            (string) ($count + 1),
-            3,
-            '0',
-            STR_PAD_LEFT
-        );
+        do {
+            $count++;
+
+            $runNumber = $base . '-' . str_pad(
+                (string) $count,
+                3,
+                '0',
+                STR_PAD_LEFT
+            );
+
+            $exists = PayrollRun::query()
+                ->where('company_id', $companyId)
+                ->where('run_number', $runNumber)
+                ->exists();
+        } while ($exists);
+
+        return $runNumber;
     }
 }

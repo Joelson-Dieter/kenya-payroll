@@ -25,8 +25,8 @@
             background: #f1f5f9;
             color: var(--kp-text);
             font-family: Arial, Helvetica, sans-serif;
-            font-size: 11px;
-            line-height: 1.45;
+            font-size: 13px;
+            line-height: 1.5;
         }
 
         .kp-print-container {
@@ -51,13 +51,13 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-height: 38px;
-            padding: 9px 15px;
+            min-height: 40px;
+            padding: 9px 16px;
             border: 1px solid #cbd5e1;
             border-radius: 7px;
             background: #fff;
             color: #334155;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 700;
             text-decoration: none;
             cursor: pointer;
@@ -80,16 +80,17 @@
         }
 
         .kp-company-name {
-            margin: 0 0 5px;
+            margin: 0 0 6px;
             color: var(--kp-primary);
-            font-size: 21px;
+            font-size: 23px;
             font-weight: 800;
             letter-spacing: -.4px;
         }
 
         .kp-company-details {
             color: var(--kp-muted);
-            font-size: 10px;
+            font-size: 13px;
+            line-height: 1.6;
         }
 
         .kp-report-title-block {
@@ -100,7 +101,7 @@
         .kp-report-title {
             margin: 0;
             color: var(--kp-primary);
-            font-size: 20px;
+            font-size: 21px;
             font-weight: 800;
             text-transform: uppercase;
         }
@@ -108,7 +109,7 @@
         .kp-report-subtitle {
             margin-top: 5px;
             color: var(--kp-muted);
-            font-size: 11px;
+            font-size: 13px;
         }
 
         .kp-period-panel {
@@ -119,7 +120,7 @@
         }
 
         .kp-period-item {
-            padding: 11px 13px;
+            padding: 12px 14px;
             border: 1px solid var(--kp-border);
             border-radius: 7px;
             background: #f8fafc;
@@ -127,17 +128,17 @@
 
         .kp-period-label {
             display: block;
-            margin-bottom: 4px;
+            margin-bottom: 5px;
             color: var(--kp-muted);
-            font-size: 9px;
+            font-size: 13px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: .4px;
+            letter-spacing: .3px;
         }
 
         .kp-period-value {
             color: #172033;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 800;
             overflow-wrap: anywhere;
         }
@@ -146,11 +147,11 @@
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 10px;
-            margin-bottom: 20px;
+            margin-bottom: 22px;
         }
 
         .kp-summary-card {
-            padding: 12px;
+            padding: 13px;
             border: 1px solid var(--kp-border);
             border-radius: 7px;
             background: #fff;
@@ -179,7 +180,7 @@
 
         .kp-summary-label {
             color: #475569;
-            font-size: 9px;
+            font-size: 13px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: .3px;
@@ -188,21 +189,21 @@
         .kp-summary-value {
             margin-top: 7px;
             color: #172033;
-            font-size: 16px;
+            font-size: 17px;
             font-weight: 800;
             overflow-wrap: anywhere;
         }
 
         .kp-section-title {
-            margin: 0 0 10px;
+            margin: 0 0 12px;
             color: var(--kp-primary);
-            font-size: 13px;
+            font-size: 16px;
             font-weight: 800;
         }
 
         .kp-table-wrap {
             width: 100%;
-            overflow: visible;
+            overflow-x: auto;
         }
 
         table {
@@ -224,23 +225,23 @@
         }
 
         th {
-            padding: 9px 7px;
+            padding: 10px 8px;
             background: var(--kp-primary);
             border: 1px solid var(--kp-primary);
             color: #fff;
-            font-size: 8px;
+            font-size: 13px;
             font-weight: 800;
             text-align: left;
             text-transform: uppercase;
-            letter-spacing: .2px;
+            letter-spacing: .1px;
             vertical-align: middle;
         }
 
         td {
-            padding: 8px 7px;
+            padding: 9px 8px;
             border: 1px solid var(--kp-border);
             color: #334155;
-            font-size: 9px;
+            font-size: 13px;
             vertical-align: middle;
         }
 
@@ -255,16 +256,16 @@
         }
 
         .kp-employee-name {
-            min-width: 115px;
+            min-width: 125px;
             color: #172033;
             font-weight: 700;
         }
 
         .kp-employee-number {
             display: block;
-            margin-top: 2px;
+            margin-top: 3px;
             color: #64748b;
-            font-size: 8px;
+            font-size: 13px;
             font-weight: 400;
         }
 
@@ -281,27 +282,27 @@
         }
 
         .kp-notice {
-            margin-top: 14px;
-            padding: 10px 12px;
+            margin-top: 16px;
+            padding: 12px 14px;
             border: 1px solid var(--kp-border);
             border-radius: 6px;
             color: #475569;
-            font-size: 9px;
+            font-size: 13px;
         }
 
         .kp-signatures {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 35px;
-            margin-top: 38px;
+            margin-top: 40px;
             page-break-inside: avoid;
         }
 
         .kp-signature {
-            padding-top: 7px;
+            padding-top: 8px;
             border-top: 1px solid #64748b;
             color: #475569;
-            font-size: 9px;
+            font-size: 13px;
             text-align: center;
         }
 
@@ -310,10 +311,10 @@
             justify-content: space-between;
             gap: 12px;
             margin-top: 25px;
-            padding-top: 10px;
+            padding-top: 12px;
             border-top: 1px solid var(--kp-border);
             color: #64748b;
-            font-size: 8px;
+            font-size: 13px;
         }
 
         .kp-empty-state {
@@ -322,7 +323,7 @@
             border-radius: 7px;
             color: #64748b;
             text-align: center;
-            font-size: 11px;
+            font-size: 13px;
         }
 
         @page {
@@ -359,11 +360,19 @@
             }
 
             .kp-company-name {
-                font-size: 18px;
+                font-size: 21px;
+            }
+
+            .kp-company-details {
+                font-size: 13px;
             }
 
             .kp-report-title {
-                font-size: 17px;
+                font-size: 19px;
+            }
+
+            .kp-report-subtitle {
+                font-size: 13px;
             }
 
             .kp-period-panel {
@@ -372,7 +381,12 @@
             }
 
             .kp-period-item {
-                padding: 7px 9px;
+                padding: 8px 10px;
+            }
+
+            .kp-period-label,
+            .kp-period-value {
+                font-size: 13px;
             }
 
             .kp-summary-grid {
@@ -381,25 +395,41 @@
             }
 
             .kp-summary-card {
-                padding: 8px;
+                padding: 9px;
             }
 
-            .kp-summary-value {
+            .kp-summary-label {
                 font-size: 13px;
             }
 
+            .kp-summary-value {
+                font-size: 15px;
+            }
+
+            .kp-section-title {
+                font-size: 15px;
+            }
+
             th {
-                padding: 6px 4px;
-                font-size: 7px;
+                padding: 8px 5px;
+                font-size: 13px;
             }
 
             td {
-                padding: 5px 4px;
-                font-size: 7.5px;
+                padding: 7px 5px;
+                font-size: 13px;
             }
 
-            .kp-employee-name {
+            .kp-employee-name,
+            .kp-employee-number {
+                font-size: 13px;
                 min-width: 0;
+            }
+
+            .kp-notice,
+            .kp-signature,
+            .kp-footer {
+                font-size: 13px;
             }
 
             .kp-footer {
@@ -442,7 +472,22 @@
             }
 
             table {
-                min-width: 1100px;
+                min-width: 1200px;
+            }
+        }
+
+        @media screen and (max-width: 480px) {
+            .kp-summary-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .kp-signatures {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .kp-footer {
+                flex-direction: column;
             }
         }
     </style>
@@ -483,13 +528,9 @@
             }
         }
 
-        return 'Payroll Period #' . $item->id;
+        return 'Payroll Period #' . data_get($item, 'id', 'N/A');
     };
 
-    /*
-     * Company details are optional. These settings keys are checked
-     * defensively so the report can render without them.
-     */
     $companyName = config('app.name', 'Dieterai Payroll');
     $companyAddress = null;
     $companyEmail = null;
@@ -510,7 +551,7 @@
                     ?? data_get($company, 'phone_number');
             }
         } catch (\Throwable $e) {
-            // Company information is not required to print the report.
+            // Company information is optional.
         }
     }
 
@@ -529,13 +570,13 @@
             Back to Report
         </a>
 
-        <button type="button" class="kp-btn kp-btn-primary"
+        <button type="button"
+                class="kp-btn kp-btn-primary"
                 onclick="window.print()">
             Print Report
         </button>
     </div>
 
-    {{-- Company and Report Header --}}
     <header class="kp-report-header">
         <div>
             <h1 class="kp-company-name">{{ $companyName }}</h1>
@@ -557,16 +598,17 @@
 
         <div class="kp-report-title-block">
             <h2 class="kp-report-title">Employee Payroll Report</h2>
+
             <div class="kp-report-subtitle">
                 Earnings, deductions and employee net pay
             </div>
+
             <div class="kp-report-subtitle">
                 Generated on {{ now()->format('d M Y, H:i') }}
             </div>
         </div>
     </header>
 
-    {{-- Period Information --}}
     <section class="kp-period-panel">
         <div class="kp-period-item">
             <span class="kp-period-label">Payroll Period</span>
@@ -588,7 +630,6 @@
         </div>
     </section>
 
-    {{-- Summary --}}
     <section class="kp-summary-grid">
         <div class="kp-summary-card blue">
             <div class="kp-summary-label">Basic Salary</div>
@@ -619,7 +660,6 @@
         </div>
     </section>
 
-    {{-- Payroll Details --}}
     <section>
         <h3 class="kp-section-title">Employee Payroll Details</h3>
 
@@ -653,8 +693,10 @@
                                     <div class="kp-employee-name">
                                         {{ $row['employee_name'] ?? '—' }}
                                     </div>
+
                                     <span class="kp-employee-number">
                                         {{ $row['employee_number'] ?? '—' }}
+
                                         @if(!empty($row['department']) && $row['department'] !== '—')
                                             | {{ $row['department'] }}
                                         @endif
@@ -783,7 +825,6 @@
         It is intended for authorised payroll, finance and management personnel only.
     </div>
 
-    {{-- Optional approval signatures --}}
     <div class="kp-signatures">
         <div class="kp-signature">Prepared By</div>
         <div class="kp-signature">Checked By</div>

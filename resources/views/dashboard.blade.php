@@ -565,6 +565,101 @@
             </section>
         </div>
 
+        {{-- ASSET MANAGEMENT OVERVIEW --}}
+        @if($assetsRoute)
+            <section class="kp-panel kp-assets-panel">
+                <div class="kp-panel-header">
+                    <div>
+                        <span class="kp-panel-eyebrow">ASSET MANAGEMENT</span>
+                        <h2>Company asset register</h2>
+                        <p>
+                            Monitor company assets, their availability, allocation,
+                            maintenance and current value.
+                        </p>
+                    </div>
+
+                    <a href="{{ $assetsRoute }}" class="kp-outline-btn">
+                        Open asset register
+                    </a>
+                </div>
+
+                <div class="kp-assets-summary">
+                    <div class="kp-assets-value-card">
+                        <div class="kp-assets-value-icon">KSh</div>
+                        <div>
+                            <span>Total current asset value</span>
+                            <strong>{{ $money($totalAssetCurrentValue) }}</strong>
+                            <small>
+                                {{ number_format($totalAssetRecords) }}
+                                registered asset record(s)
+                            </small>
+                        </div>
+                    </div>
+
+                    <div class="kp-assets-quantity-card">
+                        <span>Total asset quantity</span>
+                        <strong>{{ number_format($totalAssetQuantity) }}</strong>
+                        <small>Units recorded in the asset register</small>
+                    </div>
+                </div>
+
+                <div class="kp-assets-grid">
+                    <div class="kp-asset-stat available">
+                        <div class="kp-asset-stat-top">
+                            <span class="kp-asset-stat-icon">✓</span>
+                            <span>Available</span>
+                        </div>
+                        <strong>{{ number_format($availableAssetQuantity) }}</strong>
+                        <small>Units available for assignment</small>
+                    </div>
+
+                    <div class="kp-asset-stat assigned">
+                        <div class="kp-asset-stat-top">
+                            <span class="kp-asset-stat-icon">↗</span>
+                            <span>Assigned</span>
+                        </div>
+                        <strong>{{ number_format($assignedAssetQuantity) }}</strong>
+                        <small>Units assigned to employees</small>
+                    </div>
+
+                    <div class="kp-asset-stat maintenance">
+                        <div class="kp-asset-stat-top">
+                            <span class="kp-asset-stat-icon">⚙</span>
+                            <span>Maintenance</span>
+                        </div>
+                        <strong>{{ number_format($maintenanceAssetQuantity) }}</strong>
+                        <small>Units undergoing maintenance</small>
+                    </div>
+
+                    <div class="kp-asset-stat damaged">
+                        <div class="kp-asset-stat-top">
+                            <span class="kp-asset-stat-icon">!</span>
+                            <span>Damaged</span>
+                        </div>
+                        <strong>{{ number_format($damagedAssetQuantity) }}</strong>
+                        <small>Units recorded as damaged</small>
+                    </div>
+
+                    <div class="kp-asset-stat disposed">
+                        <div class="kp-asset-stat-top">
+                            <span class="kp-asset-stat-icon">−</span>
+                            <span>Disposed</span>
+                        </div>
+                        <strong>{{ number_format($disposedAssetQuantity) }}</strong>
+                        <small>Units recorded as disposed</small>
+                    </div>
+                </div>
+
+                <div class="kp-assets-footer">
+                    <span>
+                        <strong>{{ number_format($totalAssetRecords) }}</strong>
+                        asset record(s) registered
+                    </span>
+                    <a href="{{ $assetsRoute }}">Manage company assets <span>→</span></a>
+                </div>
+            </section>
+        @endif
+
         {{-- STATUTORY MODULES --}}
         <section class="kp-panel">
             <div class="kp-panel-header">
@@ -1320,6 +1415,164 @@
         .kp-action-card small { overflow:hidden; color:var(--kp-muted); font-size:16px; text-overflow:ellipsis; white-space:nowrap; }
         .kp-action-card b { color:var(--kp-primary); }
 
+        /* ASSET MANAGEMENT */
+        .kp-assets-panel {
+            border-left:4px solid var(--kp-primary);
+        }
+
+        .kp-assets-summary {
+            display:grid;
+            grid-template-columns:1.4fr .6fr;
+            gap:12px;
+            margin-bottom:13px;
+        }
+
+        .kp-assets-value-card,
+        .kp-assets-quantity-card {
+            display:flex;
+            align-items:center;
+            gap:13px;
+            min-width:0;
+            padding:16px;
+            background:#f8fbfc;
+            border:1px solid var(--kp-border-soft);
+            border-radius:11px;
+        }
+
+        .kp-assets-value-icon {
+            display:grid;
+            width:46px;
+            height:46px;
+            flex:0 0 46px;
+            place-items:center;
+            color:var(--kp-primary);
+            background:var(--kp-primary-soft);
+            border:1px solid var(--kp-primary-border);
+            border-radius:11px;
+            font-size:14px;
+            font-weight:850;
+        }
+
+        .kp-assets-value-card>div:last-child,
+        .kp-assets-quantity-card {
+            display:flex;
+            flex-direction:column;
+        }
+
+        .kp-assets-value-card span,
+        .kp-assets-quantity-card span {
+            color:var(--kp-muted);
+            font-size:16px;
+        }
+
+        .kp-assets-value-card strong,
+        .kp-assets-quantity-card strong {
+            color:var(--kp-primary);
+            font-size:22px;
+            font-weight:850;
+            line-height:1.3;
+            overflow-wrap:anywhere;
+        }
+
+        .kp-assets-value-card small,
+        .kp-assets-quantity-card small {
+            color:var(--kp-muted);
+            font-size:14px;
+        }
+
+        .kp-assets-grid {
+            display:grid;
+            grid-template-columns:repeat(5,minmax(0,1fr));
+            gap:10px;
+        }
+
+        .kp-asset-stat {
+            min-width:0;
+            padding:13px;
+            background:#fbfcfd;
+            border:1px solid var(--kp-border);
+            border-top:3px solid var(--kp-primary);
+            border-radius:10px;
+        }
+
+        .kp-asset-stat-top {
+            display:flex;
+            align-items:center;
+            gap:8px;
+            color:var(--kp-muted);
+            font-weight:700;
+        }
+
+        .kp-asset-stat-icon {
+            display:grid;
+            width:29px;
+            height:29px;
+            flex:0 0 29px;
+            place-items:center;
+            color:var(--kp-primary);
+            background:var(--kp-primary-soft);
+            border-radius:8px;
+            font-weight:850;
+        }
+
+        .kp-asset-stat>strong {
+            display:block;
+            margin-top:10px;
+            color:var(--kp-primary-dark);
+            font-size:24px;
+            line-height:1.2;
+            font-weight:850;
+        }
+
+        .kp-asset-stat>small {
+            display:block;
+            margin-top:5px;
+            color:var(--kp-muted);
+            font-size:14px;
+            line-height:1.4;
+        }
+
+        .kp-asset-stat.available { border-top-color:var(--kp-success); }
+        .kp-asset-stat.available .kp-asset-stat-icon { color:var(--kp-success); background:var(--kp-success-soft); }
+
+        .kp-asset-stat.assigned { border-top-color:var(--kp-info); }
+        .kp-asset-stat.assigned .kp-asset-stat-icon { color:var(--kp-info); background:var(--kp-info-soft); }
+
+        .kp-asset-stat.maintenance { border-top-color:var(--kp-warning); }
+        .kp-asset-stat.maintenance .kp-asset-stat-icon { color:var(--kp-warning); background:var(--kp-warning-soft); }
+
+        .kp-asset-stat.damaged { border-top-color:var(--kp-danger); }
+        .kp-asset-stat.damaged .kp-asset-stat-icon { color:var(--kp-danger); background:#fff0ee; }
+
+        .kp-asset-stat.disposed { border-top-color:#7b858a; }
+        .kp-asset-stat.disposed .kp-asset-stat-icon { color:#68777d; background:#eef1f2; }
+
+        .kp-assets-footer {
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:12px;
+            margin-top:14px;
+            padding-top:13px;
+            border-top:1px solid var(--kp-border-soft);
+            color:var(--kp-muted);
+        }
+
+        .kp-assets-footer strong { color:var(--kp-primary); }
+
+        .kp-assets-footer a {
+            color:var(--kp-primary);
+            font-weight:750;
+            text-decoration:none;
+        }
+
+        .kp-assets-footer a:hover,
+        .kp-command-link:hover,
+        .kp-statutory-card a:hover,
+        .kp-report-content a:hover {
+            text-decoration:underline;
+        }
+
         .kp-statutory-grid,
         .kp-report-grid,
         .kp-intelligence-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
@@ -1361,6 +1614,7 @@
             .kp-report-grid,
             .kp-intelligence-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
             .kp-ytd-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+            .kp-assets-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
         }
 
         @media(max-width:1000px) {
@@ -1392,6 +1646,8 @@
             .kp-month-chart { gap:3px; padding-left:0; padding-right:0; }
             .kp-month-column>span { font-size:12px; }
             .kp-month-bars { gap:2px; }
+            .kp-assets-summary { grid-template-columns:1fr; }
+            .kp-assets-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
         }
 
         @media(max-width:600px) {
@@ -1414,6 +1670,8 @@
             .kp-ytd-grid { grid-template-columns:1fr; }
             .kp-month-chart { gap:2px; }
             .kp-month-column>span { font-size:11px; }
+            .kp-assets-grid { grid-template-columns:1fr; }
+            .kp-assets-footer { align-items:flex-start; flex-direction:column; }
         }
 
         @media(prefers-reduced-motion:reduce) {

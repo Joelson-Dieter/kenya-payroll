@@ -8,6 +8,7 @@ use App\Models\PayrollPeriod;
 use App\Models\PayrollRun;
 use App\Services\Payroll\PayrollApprovalService;
 use App\Services\Payroll\PayrollProcessingService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,13 +26,57 @@ class PayrollPeriodController extends Controller
 
     /*
     |--------------------------------------------------------------------------
+    | Company Isolation
+    |--------------------------------------------------------------------------
+    */
+
+    protected function companyId(): int
+    {
+        $companyId = auth()->user()?->company_id;
+
+        if (! $companyId) {
+            abort(403, 'Your account is not linked to a company.');
+        }
+
+        return (int) $companyId;
+    }
+
+    protected function ensurePeriodBelongsToCompany(
+        PayrollPeriod $payrollPeriod
+    ): void {
+        if ((int) $payrollPeriod->company_id !== $this->companyId()) {
+            abort(404, 'Payroll period not found.');
+        }
+    }
+
+    protected function findCompanyPeriod(int $periodId): PayrollPeriod
+    {
+        return PayrollPeriod::query()
+            ->where('company_id', $this->companyId())
+            ->findOrFail($periodId);
+    }
+
+    protected function lockedCompanyPeriod(int $periodId): PayrollPeriod
+    {
+        return PayrollPeriod::query()
+            ->where('company_id', $this->companyId())
+            ->whereKey($periodId)
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | Index
     |--------------------------------------------------------------------------
     */
 
     public function index(Request $request): View
     {
-        $query = PayrollPeriod::query();
+        $companyId = $this->companyId();
+
+        $query = PayrollPeriod::query()
+            ->where('company_id', $companyId);
 
         if ($request->filled('search')) {
             $search = trim((string) $request->input('search'));
@@ -68,38 +113,35 @@ class PayrollPeriodController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $statisticsQuery = fn () => PayrollPeriod::query()
+            ->where('company_id', $companyId);
+
         $statistics = [
-            'total' => PayrollPeriod::count(),
+            'total' => $statisticsQuery()->count(),
 
-            'open' => PayrollPeriod::where(
-                'status',
-                PayrollPeriod::STATUS_OPEN
-            )->count(),
+            'open' => $statisticsQuery()
+                ->where('status', PayrollPeriod::STATUS_OPEN)
+                ->count(),
 
-            'processing' => PayrollPeriod::where(
-                'status',
-                PayrollPeriod::STATUS_PROCESSING
-            )->count(),
+            'processing' => $statisticsQuery()
+                ->where('status', PayrollPeriod::STATUS_PROCESSING)
+                ->count(),
 
-            'processed' => PayrollPeriod::where(
-                'status',
-                PayrollPeriod::STATUS_PROCESSED
-            )->count(),
+            'processed' => $statisticsQuery()
+                ->where('status', PayrollPeriod::STATUS_PROCESSED)
+                ->count(),
 
-            'approved' => PayrollPeriod::where(
-                'status',
-                PayrollPeriod::STATUS_APPROVED
-            )->count(),
+            'approved' => $statisticsQuery()
+                ->where('status', PayrollPeriod::STATUS_APPROVED)
+                ->count(),
 
-            'paid' => PayrollPeriod::where(
-                'status',
-                PayrollPeriod::STATUS_PAID
-            )->count(),
+            'paid' => $statisticsQuery()
+                ->where('status', PayrollPeriod::STATUS_PAID)
+                ->count(),
 
-            'closed' => PayrollPeriod::where(
-                'status',
-                PayrollPeriod::STATUS_CLOSED
-            )->count(),
+            'closed' => $statisticsQuery()
+                ->where('status', PayrollPeriod::STATUS_CLOSED)
+                ->count(),
         ];
 
         $statuses = PayrollPeriod::statuses();
@@ -118,6 +160,8 @@ class PayrollPeriodController extends Controller
 
     public function create(): View
     {
+        $this->companyId();
+
         $statuses = PayrollPeriod::statuses();
 
         return view(
@@ -135,32 +179,124 @@ class PayrollPeriodController extends Controller
     public function store(
         StorePayrollPeriodRequest $request
     ): RedirectResponse {
+        $companyId = $this->companyId();
+
         $data = $request->validated();
 
+        $data['company_id'] = $companyId;
         $data['status'] = PayrollPeriod::STATUS_OPEN;
 
-        if (empty($data['code'])) {
-            $startDate = $data['start_date'] ?? now()->toDateString();
+        $startDate = $data['start_date'] ?? null;
+        $endDate = $data['end_date'] ?? null;
 
-            $baseCode = 'PAY-' . date(
-                'Y-m',
-                strtotime($startDate)
-            );
-
-            $data['code'] = $this->generateUniqueCode($baseCode);
-        } else {
-            $data['code'] = strtoupper(trim($data['code']));
+        if (! $startDate || ! $endDate) {
+            throw ValidationException::withMessages([
+                'start_date' => 'A valid payroll period start and end date are required.',
+            ]);
         }
 
-        if (PayrollPeriod::where('code', $data['code'])->exists()) {
-            $data['code'] = $this->generateUniqueCode($data['code']);
+        if (strtotime($endDate) < strtotime($startDate)) {
+            throw ValidationException::withMessages([
+                'end_date' => 'The payroll period end date cannot be before its start date.',
+            ]);
         }
 
-        $payrollPeriod = PayrollPeriod::create($data);
+        /*
+         * Normalize the supplied code.
+         * If no code is supplied, generate one from the start month.
+         */
+        $code = ! empty($data['code'])
+            ? strtoupper(trim((string) $data['code']))
+            : 'PAY-' . date('Y-m', strtotime($startDate));
 
-        return redirect()
-            ->route('payroll-periods.show', $payrollPeriod)
-            ->with('success', 'Payroll period created successfully.');
+        if ($code === '') {
+            throw ValidationException::withMessages([
+                'code' => 'A valid payroll period code is required.',
+            ]);
+        }
+
+        $data['code'] = $code;
+
+        try {
+            $payrollPeriod = DB::transaction(function () use (
+                $companyId,
+                $data,
+                $startDate,
+                $endDate,
+                $code
+            ): PayrollPeriod {
+
+                /*
+                 * Prevent duplicate codes within this company.
+                 *
+                 * Do not automatically append -2 or -3.
+                 * A duplicate monthly period must be rejected.
+                 */
+                $duplicateCode = PayrollPeriod::query()
+                    ->where('company_id', $companyId)
+                    ->where('code', $code)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($duplicateCode) {
+                    throw ValidationException::withMessages([
+                        'code' =>
+                            'A payroll period with this code already exists in your company. Open the existing period instead of creating another one.',
+                    ]);
+                }
+
+                /*
+                 * Prevent overlapping payroll periods.
+                 *
+                 * Example:
+                 * Existing: 01 May - 31 May
+                 * New:      15 May - 15 June
+                 *
+                 * This must be rejected.
+                 */
+                $overlappingPeriod = PayrollPeriod::query()
+                    ->where('company_id', $companyId)
+                    ->whereDate('start_date', '<=', $endDate)
+                    ->whereDate('end_date', '>=', $startDate)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($overlappingPeriod) {
+                    throw ValidationException::withMessages([
+                        'start_date' =>
+                            'These dates overlap an existing payroll period in your company. Open the existing period or choose a different date range.',
+                    ]);
+                }
+
+                return PayrollPeriod::create($data);
+            });
+
+            return redirect()
+                ->route('payroll-periods.show', $payrollPeriod)
+                ->with('success', 'Payroll period created successfully.');
+
+        } catch (ValidationException $e) {
+            throw $e;
+
+        } catch (QueryException $e) {
+            report($e);
+
+            /*
+             * This also protects against a database unique-index
+             * collision, including the old global code index.
+             */
+            if ($this->isUniqueConstraintViolation($e)) {
+                return redirect()
+                    ->back()
+                    ->withInput()
+                    ->with(
+                        'error',
+                        'This payroll period code is already registered. Please open the existing period or use a valid unused code.'
+                    );
+            }
+
+            throw $e;
+        }
     }
 
     /*
@@ -171,6 +307,8 @@ class PayrollPeriodController extends Controller
 
     public function show(PayrollPeriod $payrollPeriod): View
     {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         $summary = [
             'employees' => 0,
             'gross_pay' => 0.00,
@@ -224,6 +362,8 @@ class PayrollPeriodController extends Controller
 
     public function edit(PayrollPeriod $payrollPeriod): View
     {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         if (! $payrollPeriod->isEditable()) {
             abort(403, 'Only open payroll periods can be edited.');
         }
@@ -246,12 +386,15 @@ class PayrollPeriodController extends Controller
         UpdatePayrollPeriodRequest $request,
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         if (! $payrollPeriod->isEditable()) {
             return redirect()
                 ->route('payroll-periods.show', $payrollPeriod)
                 ->with('error', 'Only open payroll periods can be edited.');
         }
 
+        $companyId = $this->companyId();
         $data = $request->validated();
 
         if (empty($data['code'])) {
@@ -260,7 +403,9 @@ class PayrollPeriodController extends Controller
             $data['code'] = strtoupper(trim($data['code']));
         }
 
-        $duplicateCode = PayrollPeriod::where('code', $data['code'])
+        $duplicateCode = PayrollPeriod::query()
+            ->where('company_id', $companyId)
+            ->where('code', $data['code'])
             ->where('id', '!=', $payrollPeriod->id)
             ->exists();
 
@@ -274,7 +419,42 @@ class PayrollPeriodController extends Controller
                 );
         }
 
-        unset($data['status']);
+        /*
+         * Check for overlapping dates, excluding this period.
+         */
+        if (! empty($data['start_date']) && ! empty($data['end_date'])) {
+            if (
+                strtotime($data['end_date'])
+                < strtotime($data['start_date'])
+            ) {
+                return redirect()
+                    ->back()
+                    ->withInput()
+                    ->with(
+                        'error',
+                        'The payroll period end date cannot be before its start date.'
+                    );
+            }
+
+            $overlappingPeriod = PayrollPeriod::query()
+                ->where('company_id', $companyId)
+                ->where('id', '!=', $payrollPeriod->id)
+                ->whereDate('start_date', '<=', $data['end_date'])
+                ->whereDate('end_date', '>=', $data['start_date'])
+                ->exists();
+
+            if ($overlappingPeriod) {
+                return redirect()
+                    ->back()
+                    ->withInput()
+                    ->with(
+                        'error',
+                        'These dates overlap another payroll period in your company.'
+                    );
+            }
+        }
+
+        unset($data['status'], $data['company_id']);
 
         $payrollPeriod->update($data);
 
@@ -292,6 +472,8 @@ class PayrollPeriodController extends Controller
     public function destroy(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         if (! $payrollPeriod->isDeletable()) {
             return redirect()
                 ->route('payroll-periods.show', $payrollPeriod)
@@ -301,10 +483,10 @@ class PayrollPeriodController extends Controller
                 );
         }
 
-        $hasPayrollRuns = PayrollRun::where(
-            'payroll_period_id',
-            $payrollPeriod->id
-        )->exists();
+        $hasPayrollRuns = PayrollRun::query()
+            ->where('company_id', $this->companyId())
+            ->where('payroll_period_id', $payrollPeriod->id)
+            ->exists();
 
         if ($hasPayrollRuns) {
             return redirect()
@@ -331,13 +513,15 @@ class PayrollPeriodController extends Controller
     public function process(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         try {
             $result = DB::transaction(function () use (
                 $payrollPeriod
             ): array {
-                $lockedPeriod = PayrollPeriod::whereKey(
+                $lockedPeriod = $this->lockedCompanyPeriod(
                     $payrollPeriod->id
-                )->lockForUpdate()->firstOrFail();
+                );
 
                 $existingRun = $this->findActiveRunForUpdate(
                     $lockedPeriod
@@ -364,6 +548,8 @@ class PayrollPeriodController extends Controller
                 }
 
                 $payrollRun = PayrollRun::create([
+                    'company_id' => $this->companyId(),
+
                     'payroll_period_id' => $lockedPeriod->id,
 
                     'run_number' => PayrollRun::generateRunNumber(
@@ -418,6 +604,7 @@ class PayrollPeriodController extends Controller
             });
 
             $payrollPeriod->refresh();
+
             $payrollRun = $result['run'];
 
             if (! $result['created']) {
@@ -467,11 +654,13 @@ class PayrollPeriodController extends Controller
     public function markProcessed(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         try {
             DB::transaction(function () use ($payrollPeriod) {
-                $period = PayrollPeriod::whereKey(
+                $period = $this->lockedCompanyPeriod(
                     $payrollPeriod->id
-                )->lockForUpdate()->firstOrFail();
+                );
 
                 if (
                     $period->status !== PayrollPeriod::STATUS_PROCESSING
@@ -482,10 +671,7 @@ class PayrollPeriodController extends Controller
                     ]);
                 }
 
-                $run = PayrollRun::where(
-                    'payroll_period_id',
-                    $period->id
-                )
+                $run = $this->companyRunsForPeriod($period)
                     ->where('status', PayrollRun::STATUS_PROCESSED)
                     ->lockForUpdate()
                     ->latest('id')
@@ -534,13 +720,15 @@ class PayrollPeriodController extends Controller
     public function approve(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         try {
             $payrollRun = DB::transaction(function () use (
                 $payrollPeriod
             ): PayrollRun {
-                $period = PayrollPeriod::whereKey(
+                $period = $this->lockedCompanyPeriod(
                     $payrollPeriod->id
-                )->lockForUpdate()->firstOrFail();
+                );
 
                 if (
                     $period->status !== PayrollPeriod::STATUS_PROCESSED
@@ -551,10 +739,7 @@ class PayrollPeriodController extends Controller
                     ]);
                 }
 
-                $run = PayrollRun::where(
-                    'payroll_period_id',
-                    $period->id
-                )
+                $run = $this->companyRunsForPeriod($period)
                     ->where('status', PayrollRun::STATUS_REVIEWED)
                     ->lockForUpdate()
                     ->latest('id')
@@ -616,35 +801,22 @@ class PayrollPeriodController extends Controller
     |--------------------------------------------------------------------------
     | Mark Paid
     |--------------------------------------------------------------------------
-    |
-    | Normal workflow:
-    | Approved period + posted payroll run -> Paid.
-    |
-    | Recovery workflow:
-    | Open period + already-posted payroll run -> Paid.
-    |
-    | The recovery case handles a period whose status was not synchronized
-    | with an already-posted run. It never recalculates or reposts payroll.
-    | Use it only after verifying that employee payments were completed.
-    |
     */
 
     public function markPaid(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         try {
             $recoveredOpenPeriod = DB::transaction(function () use (
                 $payrollPeriod
             ): bool {
-                $period = PayrollPeriod::whereKey(
+                $period = $this->lockedCompanyPeriod(
                     $payrollPeriod->id
-                )->lockForUpdate()->firstOrFail();
+                );
 
-                // The run must already be posted. This action never posts it.
-                $run = PayrollRun::where(
-                    'payroll_period_id',
-                    $period->id
-                )
+                $run = $this->companyRunsForPeriod($period)
                     ->where('status', PayrollRun::STATUS_POSTED)
                     ->lockForUpdate()
                     ->latest('id')
@@ -670,7 +842,6 @@ class PayrollPeriodController extends Controller
                     ]);
                 }
 
-                // Recovery does not alter the payroll run or its figures.
                 $period->update([
                     'status' => PayrollPeriod::STATUS_PAID,
                 ]);
@@ -710,11 +881,13 @@ class PayrollPeriodController extends Controller
     public function close(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         try {
             DB::transaction(function () use ($payrollPeriod) {
-                $period = PayrollPeriod::whereKey(
+                $period = $this->lockedCompanyPeriod(
                     $payrollPeriod->id
-                )->lockForUpdate()->firstOrFail();
+                );
 
                 if ($period->status !== PayrollPeriod::STATUS_PAID) {
                     throw ValidationException::withMessages([
@@ -723,10 +896,7 @@ class PayrollPeriodController extends Controller
                     ]);
                 }
 
-                $run = PayrollRun::where(
-                    'payroll_period_id',
-                    $period->id
-                )
+                $run = $this->companyRunsForPeriod($period)
                     ->where('status', PayrollRun::STATUS_POSTED)
                     ->lockForUpdate()
                     ->latest('id')
@@ -775,11 +945,13 @@ class PayrollPeriodController extends Controller
     public function reopen(
         PayrollPeriod $payrollPeriod
     ): RedirectResponse {
+        $this->ensurePeriodBelongsToCompany($payrollPeriod);
+
         try {
             DB::transaction(function () use ($payrollPeriod) {
-                $period = PayrollPeriod::whereKey(
+                $period = $this->lockedCompanyPeriod(
                     $payrollPeriod->id
-                )->lockForUpdate()->firstOrFail();
+                );
 
                 if ($period->status === PayrollPeriod::STATUS_PAID) {
                     throw ValidationException::withMessages([
@@ -802,10 +974,7 @@ class PayrollPeriodController extends Controller
                     ]);
                 }
 
-                $postedRunExists = PayrollRun::where(
-                    'payroll_period_id',
-                    $period->id
-                )
+                $postedRunExists = $this->companyRunsForPeriod($period)
                     ->where('status', PayrollRun::STATUS_POSTED)
                     ->lockForUpdate()
                     ->exists();
@@ -850,13 +1019,18 @@ class PayrollPeriodController extends Controller
     |--------------------------------------------------------------------------
     */
 
+    private function companyRunsForPeriod(
+        PayrollPeriod $payrollPeriod
+    ) {
+        return PayrollRun::query()
+            ->where('company_id', $this->companyId())
+            ->where('payroll_period_id', $payrollPeriod->id);
+    }
+
     private function findActiveRun(
         PayrollPeriod $payrollPeriod
     ): ?PayrollRun {
-        return PayrollRun::where(
-            'payroll_period_id',
-            $payrollPeriod->id
-        )
+        return $this->companyRunsForPeriod($payrollPeriod)
             ->where('status', '!=', PayrollRun::STATUS_CANCELLED)
             ->latest('id')
             ->first();
@@ -865,10 +1039,7 @@ class PayrollPeriodController extends Controller
     private function findActiveRunForUpdate(
         PayrollPeriod $payrollPeriod
     ): ?PayrollRun {
-        return PayrollRun::where(
-            'payroll_period_id',
-            $payrollPeriod->id
-        )
+        return $this->companyRunsForPeriod($payrollPeriod)
             ->where('status', '!=', PayrollRun::STATUS_CANCELLED)
             ->latest('id')
             ->lockForUpdate()
@@ -891,28 +1062,13 @@ class PayrollPeriodController extends Controller
             . '. No duplicate run was created. Open the existing run to continue the appropriate workflow step.';
     }
 
-    private function generateUniqueCode(string $baseCode): string
-    {
-        $baseCode = strtoupper(trim($baseCode));
-
-        if (! PayrollPeriod::where('code', $baseCode)->exists()) {
-            return $baseCode;
-        }
-
-        $counter = 2;
-
-        do {
-            $candidate = $baseCode . '-' . $counter;
-
-            $exists = PayrollPeriod::where(
-                'code',
-                $candidate
-            )->exists();
-
-            $counter++;
-        } while ($exists);
-
-        return $candidate;
+    /**
+     * Identify MySQL duplicate-key errors.
+     */
+    private function isUniqueConstraintViolation(
+        QueryException $exception
+    ): bool {
+        return (int) ($exception->errorInfo[1] ?? 0) === 1062;
     }
 
     private function validationExceptionMessage(

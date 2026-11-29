@@ -7,17 +7,48 @@ use App\Http\Requests\UpdateEmployeeRequest;
 use App\Models\Employee;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class EmployeeController extends Controller
 {
     /**
+     * Get the authenticated user's company ID.
+     *
+     * Employees must always belong to a valid company.
+     */
+    protected function companyId(): int
+    {
+        $companyId = auth()->user()?->company_id;
+
+        abort_unless(
+            $companyId !== null && (int) $companyId > 0,
+            403,
+            'Your user account is not associated with a company.'
+        );
+
+        return (int) $companyId;
+    }
+
+    /**
+     * Ensure the employee belongs to the current company.
+     */
+    protected function ensureCompanyAccess(Employee $employee): void
+    {
+        abort_unless(
+            (int) $employee->company_id === $this->companyId(),
+            404
+        );
+    }
+
+    /**
      * Display the employee directory.
      */
     public function index(Request $request): View
     {
-        $query = Employee::query();
+        $companyId = $this->companyId();
+
+        $query = Employee::query()
+            ->where('company_id', $companyId);
 
         /*
         |--------------------------------------------------------------------------
@@ -90,48 +121,50 @@ class EmployeeController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Dashboard Statistics
+        | Company-specific Dashboard Statistics
         |--------------------------------------------------------------------------
         */
-        $totalEmployees = Employee::count();
+        $totalEmployees = Employee::where('company_id', $companyId)
+            ->count();
 
-        $activeEmployees = Employee::active()->count();
+        $activeEmployees = Employee::where('company_id', $companyId)
+            ->active()
+            ->count();
 
-        $inactiveEmployees = Employee::where(
-            'status',
-            'inactive'
-        )->count();
+        $inactiveEmployees = Employee::where('company_id', $companyId)
+            ->where('status', 'inactive')
+            ->count();
 
-        $suspendedEmployees = Employee::where(
-            'status',
-            'suspended'
-        )->count();
+        $suspendedEmployees = Employee::where('company_id', $companyId)
+            ->where('status', 'suspended')
+            ->count();
 
-        $terminatedEmployees = Employee::where(
-            'status',
-            'terminated'
-        )->count();
+        $terminatedEmployees = Employee::where('company_id', $companyId)
+            ->where('status', 'terminated')
+            ->count();
 
-        $resignedEmployees = Employee::where(
-            'status',
-            'resigned'
-        )->count();
+        $resignedEmployees = Employee::where('company_id', $companyId)
+            ->where('status', 'resigned')
+            ->count();
 
-        $retiredEmployees = Employee::where(
-            'status',
-            'retired'
-        )->count();
+        $retiredEmployees = Employee::where('company_id', $companyId)
+            ->where('status', 'retired')
+            ->count();
 
-        $totalMonthlyBasicSalary = Employee::active()
+        $totalMonthlyBasicSalary = Employee::where(
+            'company_id',
+            $companyId
+        )
+            ->active()
             ->where('pay_frequency', 'monthly')
             ->sum('basic_salary');
 
         /*
         |--------------------------------------------------------------------------
-        | Filter Options
+        | Company-specific Filter Options
         |--------------------------------------------------------------------------
         */
-        $departments = Employee::query()
+        $departments = Employee::where('company_id', $companyId)
             ->whereNotNull('department')
             ->where('department', '!=', '')
             ->distinct()
@@ -157,9 +190,11 @@ class EmployeeController extends Controller
      */
     public function create(): View
     {
+        $companyId = $this->companyId();
+
         $nextEmployeeNumber = $this->generateEmployeeNumber();
 
-        $departments = Employee::query()
+        $departments = Employee::where('company_id', $companyId)
             ->whereNotNull('department')
             ->where('department', '!=', '')
             ->distinct()
@@ -178,11 +213,20 @@ class EmployeeController extends Controller
     public function store(
         StoreEmployeeRequest $request
     ): RedirectResponse {
+        $companyId = $this->companyId();
+
         $data = $request->validated();
 
         /*
         |--------------------------------------------------------------------------
-        | Set safe defaults
+        | Never trust company_id submitted by the browser
+        |--------------------------------------------------------------------------
+        */
+        unset($data['company_id']);
+
+        /*
+        |--------------------------------------------------------------------------
+        | Safe defaults
         |--------------------------------------------------------------------------
         */
         $data['status'] = $data['status'] ?? 'active';
@@ -205,17 +249,21 @@ class EmployeeController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Create employee
+        | Create employee under authenticated company
         |--------------------------------------------------------------------------
         */
-        $employee = Employee::create($data);
+        $employee = new Employee();
+
+        $employee->fill($data);
+
+        // Explicit assignment bypasses mass-assignment omissions.
+        $employee->company_id = $companyId;
+
+        $employee->save();
 
         return redirect()
             ->route('employees.show', $employee)
-            ->with(
-                'success',
-                'Employee created successfully.'
-            );
+            ->with('success', 'Employee created successfully.');
     }
 
     /**
@@ -223,6 +271,8 @@ class EmployeeController extends Controller
      */
     public function show(Employee $employee): View
     {
+        $this->ensureCompanyAccess($employee);
+
         return view('employees.show', compact('employee'));
     }
 
@@ -231,7 +281,11 @@ class EmployeeController extends Controller
      */
     public function edit(Employee $employee): View
     {
-        $departments = Employee::query()
+        $this->ensureCompanyAccess($employee);
+
+        $companyId = $this->companyId();
+
+        $departments = Employee::where('company_id', $companyId)
             ->whereNotNull('department')
             ->where('department', '!=', '')
             ->distinct()
@@ -251,7 +305,12 @@ class EmployeeController extends Controller
         UpdateEmployeeRequest $request,
         Employee $employee
     ): RedirectResponse {
+        $this->ensureCompanyAccess($employee);
+
         $data = $request->validated();
+
+        // Company ownership must never be changed through this form.
+        unset($data['company_id']);
 
         /*
         |--------------------------------------------------------------------------
@@ -274,19 +333,11 @@ class EmployeeController extends Controller
             'pension_applicable'
         );
 
-        /*
-        |--------------------------------------------------------------------------
-        | Update employee
-        |--------------------------------------------------------------------------
-        */
         $employee->update($data);
 
         return redirect()
             ->route('employees.show', $employee)
-            ->with(
-                'success',
-                'Employee updated successfully.'
-            );
+            ->with('success', 'Employee updated successfully.');
     }
 
     /**
@@ -294,6 +345,8 @@ class EmployeeController extends Controller
      */
     public function activate(Employee $employee): RedirectResponse
     {
+        $this->ensureCompanyAccess($employee);
+
         $employee->activate();
 
         return redirect()
@@ -309,6 +362,8 @@ class EmployeeController extends Controller
      */
     public function deactivate(Employee $employee): RedirectResponse
     {
+        $this->ensureCompanyAccess($employee);
+
         $employee->deactivate();
 
         return redirect()
@@ -324,6 +379,8 @@ class EmployeeController extends Controller
      */
     public function suspend(Employee $employee): RedirectResponse
     {
+        $this->ensureCompanyAccess($employee);
+
         $employee->update([
             'status' => 'suspended',
         ]);
@@ -339,18 +396,15 @@ class EmployeeController extends Controller
     /**
      * Mark an employee as resigned.
      */
-    public function resign(Request $request, Employee $employee): RedirectResponse
-    {
+    public function resign(
+        Request $request,
+        Employee $employee
+    ): RedirectResponse {
+        $this->ensureCompanyAccess($employee);
+
         $validated = $request->validate([
-            'exit_date' => [
-                'required',
-                'date',
-            ],
-            'exit_reason' => [
-                'nullable',
-                'string',
-                'max:500',
-            ],
+            'exit_date' => ['required', 'date'],
+            'exit_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         $employee->update([
@@ -374,16 +428,11 @@ class EmployeeController extends Controller
         Request $request,
         Employee $employee
     ): RedirectResponse {
+        $this->ensureCompanyAccess($employee);
+
         $validated = $request->validate([
-            'exit_date' => [
-                'required',
-                'date',
-            ],
-            'exit_reason' => [
-                'required',
-                'string',
-                'max:500',
-            ],
+            'exit_date' => ['required', 'date'],
+            'exit_reason' => ['required', 'string', 'max:500'],
         ]);
 
         $employee->terminate(
@@ -406,16 +455,11 @@ class EmployeeController extends Controller
         Request $request,
         Employee $employee
     ): RedirectResponse {
+        $this->ensureCompanyAccess($employee);
+
         $validated = $request->validate([
-            'exit_date' => [
-                'required',
-                'date',
-            ],
-            'exit_reason' => [
-                'nullable',
-                'string',
-                'max:500',
-            ],
+            'exit_date' => ['required', 'date'],
+            'exit_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         $employee->update([
@@ -437,6 +481,8 @@ class EmployeeController extends Controller
      */
     public function restore(Employee $employee): RedirectResponse
     {
+        $this->ensureCompanyAccess($employee);
+
         $employee->activate();
 
         return redirect()
@@ -448,21 +494,12 @@ class EmployeeController extends Controller
     }
 
     /**
-     * Remove an employee from the system.
-     *
-     * This is intentionally restricted to employees who have
-     * never been processed through payroll.
-     *
-     * Once payroll modules are created, this method can be
-     * further protected by checking payroll history.
+     * Delete an employee.
      */
     public function destroy(Employee $employee): RedirectResponse
     {
-        /*
-        |--------------------------------------------------------------------------
-        | Prevent deletion of active employees
-        |--------------------------------------------------------------------------
-        */
+        $this->ensureCompanyAccess($employee);
+
         if ($employee->isActive()) {
             return redirect()
                 ->back()
@@ -472,23 +509,18 @@ class EmployeeController extends Controller
                 );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Delete
-        |--------------------------------------------------------------------------
-        */
         $employee->delete();
 
         return redirect()
             ->route('employees.index')
-            ->with(
-                'success',
-                'Employee deleted successfully.'
-            );
+            ->with('success', 'Employee deleted successfully.');
     }
 
     /**
      * Generate the next employee number.
+     *
+     * Employee numbers remain globally sequential to avoid
+     * generating duplicates if the database has a global unique index.
      */
     protected function generateEmployeeNumber(): string
     {
@@ -521,7 +553,7 @@ class EmployeeController extends Controller
             ((int) Employee::max('id')) + 1,
             4,
             '0',
-            STR_PAD_LEFT
+                STR_PAD_LEFT
         );
     }
 }

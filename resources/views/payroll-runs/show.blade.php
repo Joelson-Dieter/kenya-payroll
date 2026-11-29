@@ -1,4 +1,3 @@
-
 <x-app-layout title="Payroll Run Details">
     @php
         $status = $payrollRun->status ?? 'draft';
@@ -61,26 +60,207 @@
                 ->get();
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | Individual adjustment deductions
+        |--------------------------------------------------------------------------
+        | Read the saved snapshot first. The snapshot contains the actual
+        | adjustment labels and amounts used when this payroll was processed.
+        | No payroll calculations are performed or changed here.
+        */
+
+        $getDeductionLines = function ($item) {
+            $snapshot = $item->deductions_snapshot
+                ?? $item->deductions
+                ?? [];
+
+            if (is_string($snapshot)) {
+                $decoded = json_decode($snapshot, true);
+                $snapshot = is_array($decoded) ? $decoded : [];
+            }
+
+            if ($snapshot instanceof \Illuminate\Support\Collection) {
+                $snapshot = $snapshot->toArray();
+            }
+
+            if (is_object($snapshot)) {
+                $snapshot = (array) $snapshot;
+            }
+
+            if (! is_array($snapshot)) {
+                return [];
+            }
+
+            /*
+             * Normal payroll snapshots are a list:
+             * [
+             *   ['code' => 'SACCO', 'type' => 'deduction',
+             *    'label' => 'SACCO Contribution', 'amount' => 1000]
+             * ]
+             *
+             * Also support older/nested snapshot structures.
+             */
+            if (! array_is_list($snapshot)) {
+                foreach ([
+                    'deduction_lines',
+                    'deductions',
+                    'components',
+                    'deduction_components',
+                    'employee_deductions',
+                ] as $key) {
+                    if (isset($snapshot[$key]) && is_array($snapshot[$key])) {
+                        $snapshot = $snapshot[$key];
+                        break;
+                    }
+                }
+            }
+
+            if (! array_is_list($snapshot)) {
+                return [];
+            }
+
+            $lines = [];
+
+            foreach ($snapshot as $line) {
+                if (is_object($line)) {
+                    $line = (array) $line;
+                }
+
+                if (! is_array($line)) {
+                    continue;
+                }
+
+                $type = strtolower(trim((string) (
+                    $line['type'] ?? $line['category'] ?? 'deduction'
+                )));
+
+                if (! in_array($type, ['deduction', 'deductions'], true)) {
+                    continue;
+                }
+
+                $label = trim((string) (
+                    $line['label']
+                    ?? $line['name']
+                    ?? $line['component_name']
+                    ?? $line['deduction_name']
+                    ?? $line['adjustment_name']
+                    ?? $line['title']
+                    ?? $line['description']
+                    ?? $line['code']
+                    ?? ''
+                ));
+
+                $amount = (float) (
+                    $line['amount']
+                    ?? $line['employee_amount']
+                    ?? $line['deduction_amount']
+                    ?? $line['value']
+                    ?? $line['total']
+                    ?? 0
+                );
+
+                if ($label === '' || $amount <= 0) {
+                    continue;
+                }
+
+                $normalisedLabel = mb_strtolower(
+                    preg_replace('/\s+/', ' ', $label)
+                );
+
+                /*
+                 * Statutory deductions already have their own columns.
+                 * Exclude them here to prevent duplicate display.
+                 */
+                $statutoryLabels = [
+                    'paye',
+                    'pay as you earn',
+                    'nssf',
+                    'shif',
+                    'sha',
+                    'housing levy',
+                    'affordable housing levy',
+                ];
+
+                $isStatutory = false;
+
+                foreach ($statutoryLabels as $statutoryLabel) {
+                    if (
+                        $normalisedLabel === $statutoryLabel
+                        || str_contains($normalisedLabel, $statutoryLabel)
+                    ) {
+                        $isStatutory = true;
+                        break;
+                    }
+                }
+
+                $code = strtoupper(trim((string) ($line['code'] ?? '')));
+
+                if (in_array($code, [
+                    'PAYE',
+                    'NSSF',
+                    'SHIF',
+                    'SHA',
+                    'HOUSING_LEVY',
+                    'AFFORDABLE_HOUSING_LEVY',
+                ], true)) {
+                    $isStatutory = true;
+                }
+
+                if ($isStatutory) {
+                    continue;
+                }
+
+                $lines[] = [
+                    'label' => $label,
+                    'key' => $normalisedLabel,
+                    'amount' => $amount,
+                ];
+            }
+
+            return $lines;
+        };
+
+        /*
+         * Discover every adjustment deduction used by any employee
+         * in this payroll run. This creates the table columns dynamically.
+         */
+        $deductionColumns = collect();
+
+        foreach ($itemsCollection as $payrollItem) {
+            foreach ($getDeductionLines($payrollItem) as $line) {
+                if (! $deductionColumns->contains('key', $line['key'])) {
+                    $deductionColumns->push([
+                        'key' => $line['key'],
+                        'label' => $line['label'],
+                    ]);
+                }
+            }
+        }
+
         $itemGross = (float) $itemsCollection->sum('gross_pay');
         $itemDeductions = (float) $itemsCollection->sum('total_deductions');
         $itemNet = (float) $itemsCollection->sum('net_pay');
 
         $employeeCount = (int) ($payrollRun->employee_count ?? 0);
+
         if ($employeeCount <= 0) {
             $employeeCount = $itemsCollection->count();
         }
 
         $grossPay = (float) ($payrollRun->gross_pay ?? 0);
+
         if ($grossPay <= 0) {
             $grossPay = $itemGross;
         }
 
         $totalDeductions = (float) ($payrollRun->total_deductions ?? 0);
+
         if ($totalDeductions <= 0) {
             $totalDeductions = $itemDeductions;
         }
 
         $netPay = (float) ($payrollRun->net_pay ?? 0);
+
         if ($netPay <= 0) {
             $netPay = $itemNet;
         }
@@ -100,6 +280,7 @@
         }
 
         $totalPayrollCost = (float) ($payrollRun->total_payroll_cost ?? 0);
+
         if ($totalPayrollCost <= 0) {
             $totalPayrollCost = $grossPay + $employerContributions;
         }
@@ -165,10 +346,6 @@
     @endphp
 
     <style>
-        /*
-         * All styles are scoped to this payroll-run page.
-         * The application navigation sidebar uses its own classes.
-         */
         .kp-run,
         .kp-run * {
             box-sizing: border-box;
@@ -191,7 +368,6 @@
             --danger-soft: #fff0ee;
             --info: #155eef;
             --info-soft: #eef4ff;
-
             display: block;
             width: 100%;
             max-width: none;
@@ -327,51 +503,15 @@
             transition: background .15s ease;
         }
 
-        .kp-btn-primary {
-            color: #fff;
-            background: var(--primary);
-        }
-
-        .kp-btn-primary:hover {
-            color: #fff;
-            background: var(--primary-dark);
-        }
-
-        .kp-btn-success {
-            color: #fff;
-            background: var(--success);
-        }
-
-        .kp-btn-warning {
-            color: #fff;
-            background: var(--warning);
-        }
-
-        .kp-btn-danger {
-            color: #fff;
-            background: var(--danger);
-        }
-
-        .kp-btn-info {
-            color: #fff;
-            background: var(--info);
-        }
-
-        .kp-btn-light {
-            color: var(--text);
-            background: #fff;
-            border-color: var(--border);
-        }
-
-        .kp-btn-light:hover {
-            background: var(--background);
-        }
-
-        .kp-btn-soft {
-            color: var(--primary);
-            background: var(--primary-soft);
-            border-color: #c8dce2;
-        }
+        .kp-btn-primary { color: #fff; background: var(--primary); }
+        .kp-btn-primary:hover { color: #fff; background: var(--primary-dark); }
+        .kp-btn-success { color: #fff; background: var(--success); }
+        .kp-btn-warning { color: #fff; background: var(--warning); }
+        .kp-btn-danger { color: #fff; background: var(--danger); }
+        .kp-btn-info { color: #fff; background: var(--info); }
+        .kp-btn-light { color: var(--text); background: #fff; border-color: var(--border); }
+        .kp-btn-light:hover { background: var(--background); }
+        .kp-btn-soft { color: var(--primary); background: var(--primary-soft); border-color: #c8dce2; }
 
         .kp-status {
             display: inline-flex;
@@ -419,26 +559,15 @@
             font-size: 14px;
         }
 
-        .kp-alert-success {
-            color: var(--success);
-            background: var(--success-soft);
-            border-color: #b9e2ca;
-        }
-
-        .kp-alert-danger {
-            color: var(--danger);
-            background: var(--danger-soft);
-            border-color: #f1c2bd;
-        }
+        .kp-alert-success { color: var(--success); background: var(--success-soft); border-color: #b9e2ca; }
+        .kp-alert-danger { color: var(--danger); background: var(--danger-soft); border-color: #f1c2bd; }
 
         .kp-alert ul {
             margin: 5px 0 0;
             padding-left: 20px;
         }
 
-        .kp-card {
-            overflow: hidden;
-        }
+        .kp-card { overflow: hidden; }
 
         .kp-card-header {
             display: flex;
@@ -450,11 +579,7 @@
             border-bottom: 1px solid var(--border);
         }
 
-        .kp-card-title {
-            margin: 0;
-            font-size: 16px;
-            font-weight: 750;
-        }
+        .kp-card-title { margin: 0; font-size: 16px; font-weight: 750; }
 
         .kp-card-description {
             margin: 3px 0 0;
@@ -462,13 +587,9 @@
             font-size: 13px;
         }
 
-        .kp-card-body {
-            padding: 16px;
-        }
+        .kp-card-body { padding: 16px; }
 
-        .kp-workflow {
-            margin-bottom: 16px;
-        }
+        .kp-workflow { margin-bottom: 16px; }
 
         .kp-workflow-heading {
             display: flex;
@@ -496,15 +617,8 @@
             background: #fbfcfd;
         }
 
-        .kp-step.is-complete {
-            background: var(--success-soft);
-            border-color: #b9e2ca;
-        }
-
-        .kp-step.is-active {
-            background: var(--primary-soft);
-            border-color: #a9cad4;
-        }
+        .kp-step.is-complete { background: var(--success-soft); border-color: #b9e2ca; }
+        .kp-step.is-active { background: var(--primary-soft); border-color: #a9cad4; }
 
         .kp-step-number {
             width: 25px;
@@ -520,28 +634,11 @@
             font-weight: 750;
         }
 
-        .kp-step.is-complete .kp-step-number {
-            color: #fff;
-            background: var(--success);
-        }
+        .kp-step.is-complete .kp-step-number { color: #fff; background: var(--success); }
+        .kp-step.is-active .kp-step-number { color: #fff; background: var(--primary); }
 
-        .kp-step.is-active .kp-step-number {
-            color: #fff;
-            background: var(--primary);
-        }
-
-        .kp-step-title {
-            display: block;
-            font-size: 13px;
-            font-weight: 750;
-        }
-
-        .kp-step-description {
-            display: block;
-            margin-top: 2px;
-            color: var(--muted);
-            font-size: 11px;
-        }
+        .kp-step-title { display: block; font-size: 13px; font-weight: 750; }
+        .kp-step-description { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 
         .kp-stats {
             display: grid;
@@ -550,15 +647,8 @@
             margin-bottom: 16px;
         }
 
-        .kp-stat {
-            padding: 13px;
-        }
-
-        .kp-stat-label {
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 650;
-        }
+        .kp-stat { padding: 13px; }
+        .kp-stat-label { color: var(--muted); font-size: 12px; font-weight: 650; }
 
         .kp-stat-value {
             margin-top: 5px;
@@ -568,11 +658,7 @@
             overflow-wrap: anywhere;
         }
 
-        .kp-stat-note {
-            margin-top: 3px;
-            color: var(--muted);
-            font-size: 11px;
-        }
+        .kp-stat-note { margin-top: 3px; color: var(--muted); font-size: 11px; }
 
         .kp-main-grid {
             display: grid;
@@ -591,10 +677,7 @@
             min-width: 0;
         }
 
-        /* Renamed from .kp-sidebar to avoid clashing with app navigation. */
-        .kp-run-aside {
-            width: 100%;
-        }
+        .kp-run-aside { width: 100%; }
 
         .kp-details {
             display: grid;
@@ -602,11 +685,7 @@
             gap: 15px 22px;
         }
 
-        .kp-detail-value {
-            font-size: 14px;
-            font-weight: 650;
-            overflow-wrap: anywhere;
-        }
+        .kp-detail-value { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 
         .kp-financial-grid {
             display: grid;
@@ -622,21 +701,10 @@
             background: #f9fbfc;
         }
 
-        .kp-financial-box.is-primary {
-            background: var(--primary-soft);
-            border-color: #c8dce2;
-        }
+        .kp-financial-box.is-primary { background: var(--primary-soft); border-color: #c8dce2; }
+        .kp-financial-box.is-success { background: var(--success-soft); border-color: #b9e2ca; }
 
-        .kp-financial-box.is-success {
-            background: var(--success-soft);
-            border-color: #b9e2ca;
-        }
-
-        .kp-financial-label {
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 650;
-        }
+        .kp-financial-label { color: var(--muted); font-size: 12px; font-weight: 650; }
 
         .kp-financial-value {
             margin-top: 4px;
@@ -645,10 +713,7 @@
             overflow-wrap: anywhere;
         }
 
-        .kp-table-wrap {
-            width: 100%;
-            overflow-x: auto;
-        }
+        .kp-table-wrap { width: 100%; overflow-x: auto; }
 
         .kp-table {
             width: 100%;
@@ -676,7 +741,6 @@
 
         .kp-table tbody tr:last-child td { border-bottom: 0; }
         .kp-table tbody tr:hover { background: #fbfcfd; }
-
         .kp-employee { min-width: 155px; }
         .kp-employee-name { font-weight: 700; white-space: normal; }
 
@@ -686,15 +750,8 @@
             font-size: 11px;
         }
 
-        .kp-amount {
-            text-align: right !important;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .kp-net {
-            color: var(--success);
-            font-weight: 750;
-        }
+        .kp-amount { text-align: right !important; font-variant-numeric: tabular-nums; }
+        .kp-net { color: var(--success); font-weight: 750; }
 
         .kp-empty {
             padding: 30px 16px;
@@ -710,11 +767,7 @@
             font-size: 15px;
         }
 
-        .kp-breakdown {
-            display: flex;
-            flex-direction: column;
-            gap: 11px;
-        }
+        .kp-breakdown { display: flex; flex-direction: column; gap: 11px; }
 
         .kp-breakdown-row {
             display: flex;
@@ -733,16 +786,9 @@
             overflow-wrap: anywhere;
         }
 
-        .kp-divider {
-            height: 1px;
-            background: var(--border);
-        }
+        .kp-divider { height: 1px; background: var(--border); }
 
-        .kp-breakdown-total {
-            color: var(--primary);
-            font-size: 14px;
-            font-weight: 750;
-        }
+        .kp-breakdown-total { color: var(--primary); font-size: 14px; font-weight: 750; }
 
         .kp-notice {
             padding: 12px;
@@ -751,32 +797,16 @@
             background: #f9fbfc;
         }
 
-        .kp-notice-title {
-            margin-bottom: 4px;
-            font-size: 14px;
-            font-weight: 750;
-        }
-
-        .kp-notice-description {
-            color: var(--muted);
-            font-size: 13px;
-        }
-
+        .kp-notice-title { margin-bottom: 4px; font-size: 14px; font-weight: 750; }
+        .kp-notice-description { color: var(--muted); font-size: 13px; }
         .kp-notice-success { background: var(--success-soft); border-color: #b9e2ca; }
         .kp-notice-warning { background: var(--warning-soft); border-color: #efd6a4; }
         .kp-notice-danger { background: var(--danger-soft); border-color: #f1c2bd; }
         .kp-notice-info { background: var(--info-soft); border-color: #c6d6ff; }
 
-        .kp-audit {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
+        .kp-audit { display: flex; flex-direction: column; gap: 14px; }
 
-        .kp-audit-item {
-            position: relative;
-            padding-left: 16px;
-        }
+        .kp-audit-item { position: relative; padding-left: 16px; }
 
         .kp-audit-item::before {
             position: absolute;
@@ -791,12 +821,7 @@
 
         .kp-audit-label { font-size: 13px; font-weight: 700; }
         .kp-audit-date, .kp-audit-user { color: var(--muted); font-size: 12px; }
-
-        .kp-notes {
-            font-size: 14px;
-            white-space: pre-line;
-            overflow-wrap: anywhere;
-        }
+        .kp-notes { font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
 
         .kp-modal-overlay {
             position: fixed;
@@ -837,21 +862,10 @@
         }
 
         .kp-modal-title { margin: 0; font-size: 18px; font-weight: 750; }
-
-        .kp-modal-description {
-            margin: 3px 0 0;
-            color: var(--muted);
-            font-size: 13px;
-        }
-
+        .kp-modal-description { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
         .kp-modal-body { padding: 18px; }
 
-        .kp-field-label {
-            display: block;
-            margin-bottom: 6px;
-            font-size: 14px;
-            font-weight: 700;
-        }
+        .kp-field-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 700; }
 
         .kp-textarea {
             width: 100%;
@@ -862,23 +876,14 @@
             resize: vertical;
         }
 
-        .kp-field-help {
-            margin-top: 5px;
-            color: var(--muted);
-            font-size: 12px;
-        }
+        .kp-field-help { margin-top: 5px; color: var(--muted); font-size: 12px; }
 
         @media (max-width: 1450px) {
-            .kp-stats {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-            }
+            .kp-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
 
         @media (max-width: 1100px) {
-            .kp-main-grid {
-                grid-template-columns: minmax(0, 1fr);
-            }
-
+            .kp-main-grid { grid-template-columns: minmax(0, 1fr); }
             .kp-run-aside {
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -887,24 +892,11 @@
         }
 
         @media (max-width: 760px) {
-            .kp-run {
-                padding: 12px 9px 22px;
-            }
-
-            .kp-steps {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-            }
-
+            .kp-run { padding: 12px 9px 22px; }
+            .kp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
             .kp-hero-top { flex-direction: column; }
-
-            .kp-actions {
-                justify-content: flex-start;
-                width: 100%;
-            }
-
-            .kp-financial-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
+            .kp-actions { justify-content: flex-start; width: 100%; }
+            .kp-financial-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
 
         @media (max-width: 540px) {
@@ -925,7 +917,6 @@
             }
 
             .kp-actions form { flex: 1 1 100%; }
-
             .kp-payslip-actions { align-items: stretch; }
 
             .kp-card-body,
@@ -1004,15 +995,13 @@
                     </span>
 
                     @if ($period)
-                        <a href="{{ route('payroll-periods.show', $period) }}"
-                           class="kp-btn kp-btn-light">
+                        <a href="{{ route('payroll-periods.show', $period) }}" class="kp-btn kp-btn-light">
                             View Period
                         </a>
                     @endif
 
                     @if ($canProcess)
-                        <form method="POST"
-                              action="{{ route('payroll-runs.process', $payrollRun) }}"
+                        <form method="POST" action="{{ route('payroll-runs.process', $payrollRun) }}"
                               onsubmit="return confirm('Calculate payroll for this run?');">
                             @csrf
                             @method('PATCH')
@@ -1021,8 +1010,7 @@
                     @endif
 
                     @if ($canRecalculate)
-                        <form method="POST"
-                              action="{{ route('payroll-runs.recalculate', $payrollRun) }}"
+                        <form method="POST" action="{{ route('payroll-runs.recalculate', $payrollRun) }}"
                               onsubmit="return confirm('Recalculate this payroll run?');">
                             @csrf
                             @method('PATCH')
@@ -1031,8 +1019,7 @@
                     @endif
 
                     @if ($canReview)
-                        <form method="POST"
-                              action="{{ route('payroll-runs.review', $payrollRun) }}"
+                        <form method="POST" action="{{ route('payroll-runs.review', $payrollRun) }}"
                               onsubmit="return confirm('Mark this payroll run as reviewed?');">
                             @csrf
                             @method('PATCH')
@@ -1041,8 +1028,7 @@
                     @endif
 
                     @if ($canApprove)
-                        <form method="POST"
-                              action="{{ route('payroll-runs.approve', $payrollRun) }}"
+                        <form method="POST" action="{{ route('payroll-runs.approve', $payrollRun) }}"
                               onsubmit="return confirm('Approve this payroll run?');">
                             @csrf
                             @method('PATCH')
@@ -1051,8 +1037,7 @@
                     @endif
 
                     @if ($canPost)
-                        <form method="POST"
-                              action="{{ route('payroll-runs.post', $payrollRun) }}"
+                        <form method="POST" action="{{ route('payroll-runs.post', $payrollRun) }}"
                               onsubmit="return confirm('Post this payroll run? This finalizes the payroll results.');">
                             @csrf
                             @method('PATCH')
@@ -1061,16 +1046,13 @@
                     @endif
 
                     @if ($canReopen)
-                        <button type="button"
-                                class="kp-btn kp-btn-warning"
-                                onclick="openPayrollReopenModal()">
+                        <button type="button" class="kp-btn kp-btn-warning" onclick="openPayrollReopenModal()">
                             Reopen
                         </button>
                     @endif
 
                     @if ($canCancel)
-                        <form method="POST"
-                              action="{{ route('payroll-runs.cancel', $payrollRun) }}"
+                        <form method="POST" action="{{ route('payroll-runs.cancel', $payrollRun) }}"
                               onsubmit="return confirm('Cancel this payroll run? Employee items will be excluded.');">
                             @csrf
                             @method('PATCH')
@@ -1079,8 +1061,7 @@
                     @endif
 
                     @if (! in_array($status, ['posted', 'cancelled'], true))
-                        <a href="{{ route('payroll-runs.edit', $payrollRun) }}"
-                           class="kp-btn kp-btn-light">
+                        <a href="{{ route('payroll-runs.edit', $payrollRun) }}" class="kp-btn kp-btn-light">
                             Edit
                         </a>
                     @endif
@@ -1093,8 +1074,7 @@
                         Payroll is posted. Generate payslips for employees.
                     </span>
 
-                    <form method="POST"
-                          action="{{ route('payslips.generate.payroll-run', $payrollRun) }}"
+                    <form method="POST" action="{{ route('payslips.generate.payroll-run', $payrollRun) }}"
                           onsubmit="return confirm('Generate payslips for this payroll run?');">
                         @csrf
                         <button type="submit" class="kp-btn kp-btn-primary">Generate Payslips</button>
@@ -1286,7 +1266,9 @@
                     <div class="kp-card-header">
                         <div>
                             <h3 class="kp-card-title">Employee Payroll Results</h3>
-                            <p class="kp-card-description">Review each employee's earnings, deductions and net pay.</p>
+                            <p class="kp-card-description">
+                                Review each employee's earnings, statutory deductions, individual adjustments and net pay.
+                            </p>
                         </div>
 
                         <span class="kp-status kp-status-info">
@@ -1307,6 +1289,12 @@
                                         <th class="kp-amount">NSSF</th>
                                         <th class="kp-amount">SHIF</th>
                                         <th class="kp-amount">Housing Levy</th>
+
+                                        {{-- Individual adjustment deduction columns --}}
+                                        @foreach ($deductionColumns as $column)
+                                            <th class="kp-amount">{{ $column['label'] }}</th>
+                                        @endforeach
+
                                         <th class="kp-amount">Total Deductions</th>
                                         <th class="kp-amount">Net Pay</th>
                                         <th>Status</th>
@@ -1340,6 +1328,18 @@
                                                 + (float) ($item->bonus ?? 0)
                                                 + (float) ($item->commission ?? 0);
 
+                                            /*
+                                             * Build this employee's deduction amounts
+                                             * using the same keys as the dynamic columns.
+                                             */
+                                            $employeeDeductionLines = collect(
+                                                $getDeductionLines($item)
+                                            );
+
+                                            $employeeDeductionsByKey = $employeeDeductionLines
+                                                ->groupBy('key')
+                                                ->map(fn ($lines) => (float) $lines->sum('amount'));
+
                                             $itemStatus = $item->status ?? 'pending';
 
                                             $itemStatusClass = match ($itemStatus) {
@@ -1364,6 +1364,14 @@
                                             <td class="kp-amount">{{ $money($item->nssf ?? $item->nssf_deduction ?? 0) }}</td>
                                             <td class="kp-amount">{{ $money($item->shif ?? $item->shif_deduction ?? 0) }}</td>
                                             <td class="kp-amount">{{ $money($item->housing_levy ?? $item->housing_levy_deduction ?? 0) }}</td>
+
+                                            {{-- Show each adjustment separately for this employee --}}
+                                            @foreach ($deductionColumns as $column)
+                                                <td class="kp-amount">
+                                                    {{ $money($employeeDeductionsByKey->get($column['key'], 0)) }}
+                                                </td>
+                                            @endforeach
+
                                             <td class="kp-amount">{{ $money($item->total_deductions ?? 0) }}</td>
                                             <td class="kp-amount kp-net">{{ $money($item->net_pay ?? 0) }}</td>
 
@@ -1413,7 +1421,6 @@
                 @endif
             </main>
 
-            {{-- Important: this is the page's own summary column, not the app navigation sidebar. --}}
             <aside class="kp-run-aside">
                 <section class="kp-card">
                     <div class="kp-card-header">

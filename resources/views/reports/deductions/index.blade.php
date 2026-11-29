@@ -1,5 +1,161 @@
 <x-app-layout title="Deduction Reports">
 
+    @php
+        $hasReport = !is_null($report);
+
+        $totals = $hasReport ? data_get($report, 'totals', []) : [];
+        $rows = $hasReport ? collect(data_get($report, 'rows', [])) : collect();
+        $period = $hasReport ? data_get($report, 'period') : null;
+        $payrollRun = $hasReport ? data_get($report, 'payroll_run') : null;
+
+        $formatMoney = fn ($value) => 'KSh ' . number_format((float) ($value ?? 0), 2);
+
+        /*
+         * Dynamic deduction columns are supplied by the controller.
+         * Each column represents one configured deduction component.
+         */
+        $deductionColumns = collect($deductionColumns ?? data_get($report, 'deduction_columns', []))
+            ->map(function ($column, $key) {
+                if (is_string($column)) {
+                    return [
+                        'key' => (string) $key,
+                        'label' => $column,
+                    ];
+                }
+
+                return [
+                    'key' => (string) data_get($column, 'key', $key),
+                    'label' => (string) data_get($column, 'label', data_get($column, 'name', data_get($column, 'code', 'Deduction'))),
+                ];
+            })
+            ->filter(fn ($column) => $column['key'] !== '')
+            ->unique('key')
+            ->values();
+
+        /*
+         * If the controller did not supply columns, discover them
+         * from the employee deduction snapshots already in the report.
+         */
+        if ($deductionColumns->isEmpty()) {
+            $discovered = [];
+
+            foreach ($rows as $row) {
+                $lines = data_get($row, 'deduction_lines', []);
+
+                foreach ((array) $lines as $line) {
+                    $key = data_get($line, 'key')
+                        ?? data_get($line, 'code');
+
+                    $label = data_get($line, 'label')
+                        ?? data_get($line, 'name')
+                        ?? $key;
+
+                    if ($key && !isset($discovered[$key])) {
+                        $discovered[$key] = [
+                            'key' => (string) $key,
+                            'label' => (string) $label,
+                        ];
+                    }
+                }
+            }
+
+            $deductionColumns = collect(array_values($discovered));
+        }
+
+        /*
+         * Read an employee's amount for a particular configured
+         * deduction. Prefer the keyed amount map, then use the
+         * individual deduction lines as a fallback.
+         */
+        $deductionAmount = function ($source, $key) {
+            $amounts = data_get($source, 'deduction_amounts', []);
+
+            if (is_array($amounts) && array_key_exists($key, $amounts)) {
+                return (float) $amounts[$key];
+            }
+
+            if ($amounts instanceof \Illuminate\Support\Collection && $amounts->has($key)) {
+                return (float) $amounts->get($key);
+            }
+
+            foreach ((array) data_get($source, 'deduction_lines', []) as $line) {
+                $lineKey = (string) (
+                    data_get($line, 'key')
+                    ?? data_get($line, 'code')
+                    ?? ''
+                );
+
+                if ($lineKey === (string) $key) {
+                    return (float) data_get($line, 'amount', 0);
+                }
+            }
+
+            return 0.0;
+        };
+
+        /*
+         * Dynamic component totals are provided by the report service
+         * under deductions_by_component.
+         */
+        $deductionTotal = function ($key) use ($totals, $deductionAmount, $rows) {
+            $componentTotals = data_get($totals, 'deductions_by_component', []);
+
+            if (is_array($componentTotals) && array_key_exists($key, $componentTotals)) {
+                return (float) $componentTotals[$key];
+            }
+
+            if ($componentTotals instanceof \Illuminate\Support\Collection && $componentTotals->has($key)) {
+                return (float) $componentTotals->get($key);
+            }
+
+            return $rows->sum(fn ($row) => $deductionAmount($row, $key));
+        };
+
+        $deductionTypes = (array) ($deductionTypes ?? []);
+
+        $selectedDeductionType = request('deduction_type');
+
+        $selectedDeductionLabel = $selectedDeductionType
+            ? ($deductionTypes[$selectedDeductionType] ?? null)
+            : null;
+
+        $periodLabel = function ($period) {
+            if (!$period) {
+                return '—';
+            }
+
+            if ($name = data_get($period, 'name')) {
+                return $name;
+            }
+
+            $start = data_get($period, 'start_date');
+            $end = data_get($period, 'end_date');
+
+            if ($start && $end) {
+                try {
+                    return \Carbon\Carbon::parse($start)->format('d M Y')
+                        . ' – '
+                        . \Carbon\Carbon::parse($end)->format('d M Y');
+                } catch (\Throwable $e) {
+                    return $start . ' – ' . $end;
+                }
+            }
+
+            return 'Payroll Period #' . data_get($period, 'id', '—');
+        };
+
+        $statutoryColumns = [
+            'paye' => 'PAYE',
+            'nssf' => 'NSSF',
+            'shif' => 'SHIF',
+            'housing_levy' => 'Housing Levy',
+            'helb' => 'HELB',
+            'pension' => 'Pension',
+        ];
+
+        $employeeCount = (int) data_get($totals, 'employee_count', $rows->count());
+    @endphp
+
     <style>
         :root {
             --kp-primary: #0d4154;
@@ -9,27 +165,17 @@
             --kp-text: #18323b;
             --kp-muted: #6b7d84;
             --kp-success: #16794c;
-            --kp-success-soft: #eaf7f0;
-            --kp-warning: #9a6700;
-            --kp-warning-soft: #fff7df;
             --kp-danger: #b42318;
-            --kp-danger-soft: #fff0ee;
-            --kp-white: #ffffff;
-            --kp-background: #f6f9fa;
-            --kp-shadow: 0 5px 18px rgba(13, 65, 84, .07);
-            --kp-shadow-hover: 0 10px 26px rgba(13, 65, 84, .12);
+            --kp-shadow: 0 5px 18px rgba(13, 65, 84, .06);
         }
 
         .kp-deductions-page,
-        .kp-deductions-page *,
-        .kp-deductions-page *::before,
-        .kp-deductions-page *::after {
+        .kp-deductions-page * {
             box-sizing: border-box;
         }
 
         .kp-deductions-page {
             width: 100%;
-            max-width: 100%;
             padding: 18px 20px 32px;
             color: var(--kp-text);
             font-family: inherit;
@@ -43,28 +189,21 @@
             font: inherit;
         }
 
-        /* Page header */
-
         .kp-page-header {
             display: flex;
             align-items: flex-end;
             justify-content: space-between;
             gap: 18px;
-            margin-bottom: 18px;
-        }
-
-        .kp-page-heading {
-            min-width: 0;
+            margin-bottom: 20px;
         }
 
         .kp-breadcrumb {
             display: flex;
-            align-items: center;
             flex-wrap: wrap;
-            gap: 7px;
-            margin-bottom: 7px;
+            gap: 8px;
+            margin-bottom: 8px;
             color: var(--kp-muted);
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 600;
         }
 
@@ -75,19 +214,24 @@
         .kp-heading-row {
             display: flex;
             align-items: center;
-            gap: 11px;
+            gap: 12px;
+        }
+
+        .kp-heading-icon,
+        .kp-stat-icon,
+        .kp-empty-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            background: var(--kp-primary-soft);
+            color: var(--kp-primary);
         }
 
         .kp-heading-icon {
             width: 46px;
             height: 46px;
-            flex: 0 0 46px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 11px;
-            background: var(--kp-primary-soft);
-            color: var(--kp-primary);
+            border-radius: 10px;
         }
 
         .kp-heading-icon svg {
@@ -107,13 +251,11 @@
         .kp-page-description {
             margin: 6px 0 0;
             color: var(--kp-muted);
-            font-size: 16px;
-            line-height: 1.5;
+            font-size: 15px;
         }
 
         .kp-header-actions {
             display: flex;
-            align-items: center;
             gap: 9px;
             flex-shrink: 0;
         }
@@ -127,41 +269,32 @@
             padding: 10px 16px;
             border: 1px solid transparent;
             border-radius: 8px;
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 700;
-            line-height: 1.3;
             text-decoration: none;
             cursor: pointer;
-            transition: background .18s ease, border-color .18s ease,
-                color .18s ease, transform .18s ease, box-shadow .18s ease;
         }
 
         .kp-btn svg {
             width: 19px;
             height: 19px;
-            flex-shrink: 0;
         }
 
         .kp-btn-primary {
             background: var(--kp-primary);
-            color: var(--kp-white);
-            box-shadow: 0 4px 10px rgba(13, 65, 84, .16);
+            color: white;
         }
 
         .kp-btn-primary:hover {
             background: var(--kp-primary-dark);
-            color: var(--kp-white);
-            transform: translateY(-1px);
-            box-shadow: 0 7px 16px rgba(13, 65, 84, .2);
+            color: white;
         }
-
-        /* Summary statistics */
 
         .kp-stats-grid {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 12px;
-            margin-bottom: 16px;
+            gap: 13px;
+            margin-bottom: 18px;
         }
 
         .kp-stat-card {
@@ -170,8 +303,8 @@
             overflow: hidden;
             padding: 16px;
             border: 1px solid var(--kp-border);
-            border-radius: 11px;
-            background: var(--kp-white);
+            border-radius: 10px;
+            background: white;
             box-shadow: var(--kp-shadow);
         }
 
@@ -195,31 +328,31 @@
         .kp-stat-label {
             margin: 0 0 7px;
             color: var(--kp-muted);
-            font-size: 16px;
-            font-weight: 700;
+            font-size: 13px;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: .025em;
+            letter-spacing: .035em;
         }
 
         .kp-stat-value {
             margin: 0;
             color: var(--kp-primary-dark);
-            font-size: 21px;
+            font-size: 20px;
             line-height: 1.35;
             font-weight: 800;
             overflow-wrap: anywhere;
         }
 
+        .kp-stat-note {
+            margin-top: 7px;
+            color: var(--kp-muted);
+            font-size: 13px;
+        }
+
         .kp-stat-icon {
-            width: 40px;
-            height: 40px;
-            flex: 0 0 40px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+            width: 39px;
+            height: 39px;
             border-radius: 9px;
-            background: var(--kp-primary-soft);
-            color: var(--kp-primary);
         }
 
         .kp-stat-icon svg {
@@ -227,22 +360,13 @@
             height: 21px;
         }
 
-        .kp-stat-note {
-            margin-top: 7px;
-            color: var(--kp-muted);
-            font-size: 16px;
-            line-height: 1.45;
-        }
-
-        /* Main report card */
-
         .kp-report-card {
             position: relative;
             min-width: 0;
             overflow: hidden;
             border: 1px solid var(--kp-border);
-            border-radius: 12px;
-            background: var(--kp-white);
+            border-radius: 11px;
+            background: white;
             box-shadow: var(--kp-shadow);
         }
 
@@ -253,7 +377,7 @@
             left: 0;
             right: 0;
             height: 3px;
-            background: linear-gradient(90deg, var(--kp-primary), #2d7187, #8db7c3);
+            background: var(--kp-primary);
         }
 
         .kp-card-header {
@@ -261,48 +385,39 @@
             align-items: center;
             justify-content: space-between;
             gap: 14px;
-            padding: 18px;
+            padding: 19px;
             border-bottom: 1px solid var(--kp-border);
-        }
-
-        .kp-card-heading {
-            min-width: 0;
         }
 
         .kp-card-title {
             margin: 0;
             color: var(--kp-primary-dark);
             font-size: 20px;
-            line-height: 1.4;
             font-weight: 800;
         }
 
         .kp-card-subtitle {
             margin: 4px 0 0;
             color: var(--kp-muted);
-            font-size: 16px;
-            line-height: 1.5;
+            font-size: 14px;
         }
 
         .kp-result-count {
             display: inline-flex;
             align-items: center;
-            justify-content: center;
-            min-height: 36px;
+            min-height: 35px;
             padding: 6px 12px;
             border: 1px solid var(--kp-border);
             border-radius: 7px;
             background: #fbfcfd;
             color: var(--kp-primary);
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 800;
             white-space: nowrap;
         }
 
-        /* Filters */
-
         .kp-filter-area {
-            padding: 18px;
+            padding: 19px;
             border-bottom: 1px solid var(--kp-border);
             background: #fbfcfd;
         }
@@ -320,9 +435,9 @@
 
         .kp-field label {
             display: block;
-            margin: 0 0 7px;
+            margin-bottom: 7px;
             color: var(--kp-text);
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 700;
         }
 
@@ -330,7 +445,6 @@
             color: var(--kp-danger);
         }
 
-        .kp-input,
         .kp-select {
             width: 100%;
             min-width: 0;
@@ -338,16 +452,13 @@
             padding: 9px 12px;
             border: 1px solid #cbd9de;
             border-radius: 7px;
-            background: var(--kp-white);
+            background: white;
             color: var(--kp-text);
             font-family: inherit;
-            font-size: 16px;
-            line-height: 1.4;
+            font-size: 15px;
             outline: none;
-            transition: border-color .18s ease, box-shadow .18s ease;
         }
 
-        .kp-input:focus,
         .kp-select:focus {
             border-color: var(--kp-primary);
             box-shadow: 0 0 0 3px rgba(13, 65, 84, .09);
@@ -359,49 +470,41 @@
             flex-wrap: wrap;
             gap: 10px;
             grid-column: 1 / -1;
-            padding-top: 2px;
         }
 
-        .kp-filter-submit {
-            min-height: 44px;
-            padding: 10px 17px;
-            border: 0;
-            border-radius: 7px;
-            background: var(--kp-primary);
-            color: var(--kp-white);
-            font-family: inherit;
-            font-size: 16px;
-            font-weight: 800;
-            cursor: pointer;
-            transition: background .18s ease, transform .18s ease;
-        }
-
-        .kp-filter-submit:hover {
-            background: var(--kp-primary-dark);
-            transform: translateY(-1px);
-        }
-
+        .kp-filter-submit,
         .kp-filter-reset {
             min-height: 44px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 9px 15px;
-            border: 1px solid var(--kp-border);
+            padding: 10px 17px;
             border-radius: 7px;
-            background: var(--kp-white);
-            color: var(--kp-text);
-            font-size: 16px;
-            font-weight: 700;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
             text-decoration: none;
         }
 
-        .kp-filter-reset:hover {
-            border-color: #b7cbd2;
-            background: #f7fafb;
+        .kp-filter-submit {
+            border: 0;
+            background: var(--kp-primary);
+            color: white;
         }
 
-        /* Report metadata */
+        .kp-filter-submit:hover {
+            background: var(--kp-primary-dark);
+        }
+
+        .kp-filter-reset {
+            border: 1px solid var(--kp-border);
+            background: white;
+            color: var(--kp-text);
+        }
+
+        .kp-filter-reset:hover {
+            background: #f7fafb;
+        }
 
         .kp-report-meta {
             display: flex;
@@ -409,25 +512,23 @@
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 15px;
-            padding: 15px 18px;
+            padding: 15px 19px;
             border-bottom: 1px solid var(--kp-border);
             background: var(--kp-primary-soft);
         }
 
         .kp-period-info {
             display: flex;
-            align-items: center;
             flex-wrap: wrap;
-            gap: 10px 20px;
+            gap: 10px 22px;
         }
 
         .kp-meta-item {
             display: flex;
-            align-items: baseline;
             flex-wrap: wrap;
             gap: 6px;
             color: var(--kp-muted);
-            font-size: 16px;
+            font-size: 14px;
         }
 
         .kp-meta-item strong {
@@ -438,17 +539,15 @@
         .kp-filter-badge {
             display: inline-flex;
             align-items: center;
-            min-height: 34px;
+            min-height: 33px;
             padding: 5px 11px;
             border: 1px solid #c9dce2;
             border-radius: 6px;
-            background: var(--kp-white);
+            background: white;
             color: var(--kp-primary);
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 800;
         }
-
-        /* Report table */
 
         .kp-table-wrapper {
             width: 100%;
@@ -458,10 +557,10 @@
 
         .kp-table {
             width: 100%;
-            min-width: 1500px;
+            min-width: 1650px;
             border-collapse: separate;
             border-spacing: 0;
-            font-size: 16px;
+            font-size: 14px;
         }
 
         .kp-table thead th {
@@ -472,12 +571,12 @@
             border-bottom: 1px solid #cbd9de;
             background: #f4f8f9;
             color: var(--kp-primary-dark);
-            font-size: 16px;
+            font-size: 12px;
             line-height: 1.4;
             font-weight: 800;
             text-align: left;
             text-transform: uppercase;
-            letter-spacing: .015em;
+            letter-spacing: .025em;
             white-space: nowrap;
         }
 
@@ -489,7 +588,7 @@
             padding: 13px 11px;
             border-bottom: 1px solid #edf1f3;
             color: var(--kp-text);
-            font-size: 16px;
+            font-size: 14px;
             line-height: 1.45;
             vertical-align: middle;
             white-space: nowrap;
@@ -516,7 +615,7 @@
         .kp-employee-name {
             display: block;
             color: var(--kp-primary-dark);
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 800;
         }
 
@@ -524,7 +623,7 @@
             display: block;
             margin-top: 3px;
             color: var(--kp-muted);
-            font-size: 16px;
+            font-size: 12px;
         }
 
         .kp-department,
@@ -551,8 +650,6 @@
             font-weight: 800;
         }
 
-        /* Grand totals */
-
         .kp-grand-total {
             border-top: 2px solid var(--kp-primary);
             background: #f4f8f9;
@@ -562,11 +659,9 @@
             padding: 15px 11px !important;
             border-bottom: 0 !important;
             color: var(--kp-primary-dark) !important;
-            font-size: 16px !important;
+            font-size: 14px !important;
             font-weight: 800 !important;
         }
-
-        /* Empty state */
 
         .kp-empty-state {
             padding: 54px 20px 58px;
@@ -576,13 +671,8 @@
         .kp-empty-icon {
             width: 58px;
             height: 58px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
             margin-bottom: 14px;
             border-radius: 13px;
-            background: var(--kp-primary-soft);
-            color: var(--kp-primary);
         }
 
         .kp-empty-icon svg {
@@ -594,7 +684,6 @@
             margin: 0;
             color: var(--kp-primary-dark);
             font-size: 20px;
-            line-height: 1.4;
             font-weight: 800;
         }
 
@@ -602,20 +691,16 @@
             max-width: 600px;
             margin: 7px auto 0;
             color: var(--kp-muted);
-            font-size: 16px;
+            font-size: 15px;
             line-height: 1.6;
         }
-
-        /* Validation errors */
 
         .kp-error {
             margin-top: 6px;
             color: var(--kp-danger);
-            font-size: 16px;
+            font-size: 13px;
             font-weight: 600;
         }
-
-        /* Responsive layout */
 
         @media (max-width: 1250px) {
             .kp-filter-grid {
@@ -642,10 +727,7 @@
                 flex-direction: column;
             }
 
-            .kp-header-actions {
-                width: 100%;
-            }
-
+            .kp-header-actions,
             .kp-header-actions .kp-btn {
                 width: 100%;
             }
@@ -658,23 +740,11 @@
                 grid-column: auto;
             }
 
-            .kp-report-meta {
-                align-items: flex-start;
-                flex-direction: column;
-            }
-
-            .kp-period-info {
-                align-items: flex-start;
-                flex-direction: column;
-            }
-
+            .kp-report-meta,
+            .kp-period-info,
             .kp-card-header {
                 align-items: flex-start;
                 flex-direction: column;
-            }
-
-            .kp-result-count {
-                white-space: normal;
             }
         }
 
@@ -687,12 +757,6 @@
                 font-size: 24px;
             }
 
-            .kp-heading-icon {
-                width: 42px;
-                height: 42px;
-                flex-basis: 42px;
-            }
-
             .kp-filter-actions {
                 align-items: stretch;
                 flex-direction: column;
@@ -702,69 +766,8 @@
             .kp-filter-reset {
                 width: 100%;
             }
-
-            .kp-stat-value {
-                white-space: normal;
-            }
         }
     </style>
-
-    @php
-        $hasReport = !is_null($report);
-
-        $totals = $hasReport
-            ? data_get($report, 'totals', [])
-            : [];
-
-        $rows = $hasReport
-            ? collect(data_get($report, 'rows', []))
-            : collect();
-
-        $period = $hasReport
-            ? data_get($report, 'period')
-            : null;
-
-        $payrollRun = $hasReport
-            ? data_get($report, 'payroll_run')
-            : null;
-
-        $selectedDeductionType = request('deduction_type');
-
-        $selectedDeductionLabel = $selectedDeductionType
-            ? ($deductionTypes[$selectedDeductionType] ?? null)
-            : null;
-
-        $formatMoney = function ($value) {
-            return 'KSh ' . number_format((float) ($value ?? 0), 2);
-        };
-
-        $periodLabel = function ($period) {
-            if (!$period) {
-                return '—';
-            }
-
-            $name = data_get($period, 'name');
-
-            if ($name) {
-                return $name;
-            }
-
-            $start = data_get($period, 'start_date');
-            $end = data_get($period, 'end_date');
-
-            if ($start && $end) {
-                try {
-                    return \Carbon\Carbon::parse($start)->format('d M Y')
-                        . ' – '
-                        . \Carbon\Carbon::parse($end)->format('d M Y');
-                } catch (\Throwable $e) {
-                    return $start . ' – ' . $end;
-                }
-            }
-
-            return 'Payroll Period #' . data_get($period, 'id', '—');
-        };
-    @endphp
 
     <div class="kp-deductions-page">
 
@@ -779,10 +782,8 @@
 
                 <div class="kp-heading-row">
                     <div class="kp-heading-icon">
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round"
-                             aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 4h16v16H4z"/>
                             <path d="M8 8h8"/>
                             <path d="M8 12h5"/>
@@ -795,8 +796,7 @@
                     <div>
                         <h1 class="kp-page-title">Deduction Report</h1>
                         <p class="kp-page-description">
-                            Review employee deductions, statutory contributions,
-                            loan repayments and net salary for a selected payroll period.
+                            Review statutory deductions and every configured employee deduction separately.
                         </p>
                     </div>
                 </div>
@@ -804,23 +804,19 @@
 
             @if ($hasReport)
                 <div class="kp-header-actions">
-                    <a
-                        href="{{ route('reports.deductions.print', request()->only([
-                            'payroll_period_id',
-                            'department_id',
-                            'employee_id',
-                            'position_id',
-                            'employment_status',
-                            'deduction_type',
-                        ])) }}"
-                        target="_blank"
-                        rel="noopener"
-                        class="kp-btn kp-btn-primary"
-                    >
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round"
-                             aria-hidden="true">
+                    <a href="{{ route('reports.deductions.print', request()->only([
+                        'payroll_period_id',
+                        'department_id',
+                        'employee_id',
+                        'position_id',
+                        'employment_status',
+                        'deduction_type',
+                    ])) }}"
+                       target="_blank"
+                       rel="noopener"
+                       class="kp-btn kp-btn-primary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M6 9V3h12v6"/>
                             <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
                             <path d="M6 14h12v7H6z"/>
@@ -840,16 +836,11 @@
                     <div class="kp-stat-top">
                         <div>
                             <p class="kp-stat-label">Employees</p>
-                            <p class="kp-stat-value">
-                                {{ number_format((int) data_get($totals, 'employee_count', 0)) }}
-                            </p>
+                            <p class="kp-stat-value">{{ number_format($employeeCount) }}</p>
                             <div class="kp-stat-note">Employees included in report</div>
                         </div>
                         <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
                                 <circle cx="9" cy="7" r="4"/>
                                 <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
@@ -863,16 +854,11 @@
                     <div class="kp-stat-top">
                         <div>
                             <p class="kp-stat-label">Total Deductions</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'total_deductions', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">All employee deductions</div>
+                            <p class="kp-stat-value">{{ $formatMoney(data_get($totals, 'total_deductions', 0)) }}</p>
+                            <div class="kp-stat-note">Posted employee deductions</div>
                         </div>
                         <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                                 <path d="M12 2v20"/>
                                 <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H7"/>
                             </svg>
@@ -880,141 +866,42 @@
                     </div>
                 </div>
 
-                <div class="kp-stat-card">
-                    <div class="kp-stat-top">
-                        <div>
-                            <p class="kp-stat-label">PAYE</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'paye', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">Income tax deducted</div>
-                        </div>
-                        <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <rect x="3" y="4" width="18" height="16" rx="2"/>
-                                <path d="M7 8h10"/>
-                                <path d="M7 12h3"/>
-                                <path d="M14 12h3"/>
-                                <path d="M7 16h3"/>
-                                <path d="M14 16h3"/>
-                            </svg>
+                @foreach ($statutoryColumns as $key => $label)
+                    <div class="kp-stat-card">
+                        <div class="kp-stat-top">
+                            <div>
+                                <p class="kp-stat-label">{{ $label }}</p>
+                                <p class="kp-stat-value">{{ $formatMoney(data_get($totals, $key, 0)) }}</p>
+                                <div class="kp-stat-note">Employee {{ $label }} deductions</div>
+                            </div>
+                            <div class="kp-stat-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-8M20 16V4"/>
+                                </svg>
+                            </div>
                         </div>
                     </div>
-                </div>
+                @endforeach
 
-                <div class="kp-stat-card">
-                    <div class="kp-stat-top">
-                        <div>
-                            <p class="kp-stat-label">NSSF</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'nssf', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">Employee NSSF deductions</div>
-                        </div>
-                        <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <path d="M4 19V5"/>
-                                <path d="M4 19h16"/>
-                                <path d="M8 16v-5"/>
-                                <path d="M12 16V8"/>
-                                <path d="M16 16v-8"/>
-                                <path d="M20 16V4"/>
-                            </svg>
+                {{-- Individual configured deduction summaries --}}
+                @foreach ($deductionColumns as $column)
+                    <div class="kp-stat-card">
+                        <div class="kp-stat-top">
+                            <div>
+                                <p class="kp-stat-label">{{ $column['label'] }}</p>
+                                <p class="kp-stat-value">{{ $formatMoney($deductionTotal($column['key'])) }}</p>
+                                <div class="kp-stat-note">Total {{ $column['label'] }}</div>
+                            </div>
+                            <div class="kp-stat-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="18" height="16" rx="2"/>
+                                    <path d="M7 8h10M7 12h6M7 16h4"/>
+                                </svg>
+                            </div>
                         </div>
                     </div>
-                </div>
-
-                <div class="kp-stat-card">
-                    <div class="kp-stat-top">
-                        <div>
-                            <p class="kp-stat-label">SHIF</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'shif', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">Employee SHIF deductions</div>
-                        </div>
-                        <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <path d="M12 21s8-4.35 8-10V5l-8-3-8 3v6c0 5.65 8 10 8 10z"/>
-                                <path d="M9 12l2 2 4-4"/>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="kp-stat-card">
-                    <div class="kp-stat-top">
-                        <div>
-                            <p class="kp-stat-label">Housing Levy</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'housing_levy', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">Employee housing levy</div>
-                        </div>
-                        <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <path d="M3 11.5 12 4l9 7.5"/>
-                                <path d="M5 10v9h14v-9"/>
-                                <path d="M9 19v-5h6v5"/>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="kp-stat-card">
-                    <div class="kp-stat-top">
-                        <div>
-                            <p class="kp-stat-label">HELB</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'helb', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">Loan repayments</div>
-                        </div>
-                        <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <rect x="3" y="5" width="18" height="14" rx="2"/>
-                                <path d="M7 15h4"/>
-                                <path d="M7 9h10"/>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="kp-stat-card">
-                    <div class="kp-stat-top">
-                        <div>
-                            <p class="kp-stat-label">Pension</p>
-                            <p class="kp-stat-value">
-                                {{ $formatMoney(data_get($totals, 'pension', 0)) }}
-                            </p>
-                            <div class="kp-stat-note">Employee pension deductions</div>
-                        </div>
-                        <div class="kp-stat-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <path d="M12 2v20"/>
-                                <path d="M17 5.5A5 5 0 0 0 12 3a5 5 0 0 0 0 10h0a5 5 0 0 1 0 10 5 5 0 0 1-5-2.5"/>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
+                @endforeach
 
             </div>
         @endif
@@ -1023,10 +910,10 @@
         <div class="kp-report-card">
 
             <div class="kp-card-header">
-                <div class="kp-card-heading">
+                <div>
                     <h2 class="kp-card-title">Deduction Report</h2>
                     <p class="kp-card-subtitle">
-                        Select a payroll period and optional filters to review deductions.
+                        Select a payroll period and optional filters to review employee deductions.
                     </p>
                 </div>
 
@@ -1048,17 +935,13 @@
                                 Payroll Period <span class="kp-required">*</span>
                             </label>
 
-                            <select id="payroll_period_id"
-                                    name="payroll_period_id"
-                                    class="kp-select"
-                                    required>
+                            <select id="payroll_period_id" name="payroll_period_id"
+                                    class="kp-select" required>
                                 <option value="">Select payroll period</option>
 
                                 @foreach ($periods as $periodOption)
-                                    <option
-                                        value="{{ $periodOption->id }}"
-                                        @selected((string) request('payroll_period_id') === (string) $periodOption->id)
-                                    >
+                                    <option value="{{ $periodOption->id }}"
+                                        @selected((string) request('payroll_period_id') === (string) $periodOption->id)>
                                         {{ $periodLabel($periodOption) }}
                                     </option>
                                 @endforeach
@@ -1071,15 +954,12 @@
 
                         <div class="kp-field">
                             <label for="department_id">Department</label>
-
                             <select id="department_id" name="department_id" class="kp-select">
                                 <option value="">All Departments</option>
 
                                 @foreach ($departments as $department)
-                                    <option
-                                        value="{{ $department->id }}"
-                                        @selected((string) request('department_id') === (string) $department->id)
-                                    >
+                                    <option value="{{ $department->id }}"
+                                        @selected((string) request('department_id') === (string) $department->id)>
                                         {{ $department->name
                                             ?? $department->title
                                             ?? $department->code
@@ -1091,36 +971,29 @@
 
                         <div class="kp-field">
                             <label for="employee_id">Employee</label>
-
                             <select id="employee_id" name="employee_id" class="kp-select">
                                 <option value="">All Employees</option>
 
                                 @foreach ($employees as $employee)
                                     @php
-                                        $employeeName =
-                                            $employee->full_name
+                                        $employeeName = $employee->full_name
                                             ?? $employee->name
                                             ?? trim(
-                                                ($employee->first_name ?? '')
-                                                . ' '
-                                                . ($employee->middle_name ?? '')
-                                                . ' '
-                                                . ($employee->last_name ?? '')
+                                                ($employee->first_name ?? '') . ' ' .
+                                                ($employee->middle_name ?? '') . ' ' .
+                                                ($employee->last_name ?? '')
                                             );
 
                                         $employeeName = trim($employeeName)
                                             ?: 'Employee #' . $employee->id;
 
-                                        $employeeNumber =
-                                            $employee->employee_number
+                                        $employeeNumber = $employee->employee_number
                                             ?? $employee->staff_number
                                             ?? $employee->employee_no;
                                     @endphp
 
-                                    <option
-                                        value="{{ $employee->id }}"
-                                        @selected((string) request('employee_id') === (string) $employee->id)
-                                    >
+                                    <option value="{{ $employee->id }}"
+                                        @selected((string) request('employee_id') === (string) $employee->id)>
                                         {{ $employeeNumber ? $employeeNumber . ' — ' : '' }}{{ $employeeName }}
                                     </option>
                                 @endforeach
@@ -1129,25 +1002,17 @@
 
                         <div class="kp-field">
                             <label for="position_id">Position</label>
-
                             <select id="position_id" name="position_id" class="kp-select">
                                 <option value="">All Positions</option>
 
                                 @foreach ($positions as $position)
-                                    @php
-                                        $positionLabel =
-                                            $position->title
+                                    <option value="{{ $position->id }}"
+                                        @selected((string) request('position_id') === (string) $position->id)>
+                                        {{ $position->title
                                             ?? $position->position_name
                                             ?? $position->job_title
                                             ?? $position->code
-                                            ?? 'Position #' . $position->id;
-                                    @endphp
-
-                                    <option
-                                        value="{{ $position->id }}"
-                                        @selected((string) request('position_id') === (string) $position->id)
-                                    >
-                                        {{ $positionLabel }}
+                                            ?? 'Position #' . $position->id }}
                                     </option>
                                 @endforeach
                             </select>
@@ -1155,15 +1020,12 @@
 
                         <div class="kp-field">
                             <label for="deduction_type">Deduction Type</label>
-
                             <select id="deduction_type" name="deduction_type" class="kp-select">
                                 <option value="">All Deductions</option>
 
                                 @foreach ($deductionTypes as $key => $label)
-                                    <option
-                                        value="{{ $key }}"
-                                        @selected((string) request('deduction_type') === (string) $key)
-                                    >
+                                    <option value="{{ $key }}"
+                                        @selected((string) request('deduction_type') === (string) $key)>
                                         {{ $label }}
                                     </option>
                                 @endforeach
@@ -1172,41 +1034,18 @@
 
                         <div class="kp-field">
                             <label for="employment_status">Employment Status</label>
-
-                            <select id="employment_status"
-                                    name="employment_status"
-                                    class="kp-select">
+                            <select id="employment_status" name="employment_status" class="kp-select">
                                 <option value="">All Statuses</option>
-
-                                <option value="active"
-                                    @selected(request('employment_status') === 'active')>
-                                    Active
-                                </option>
-
-                                <option value="inactive"
-                                    @selected(request('employment_status') === 'inactive')>
-                                    Inactive
-                                </option>
-
-                                <option value="terminated"
-                                    @selected(request('employment_status') === 'terminated')>
-                                    Terminated
-                                </option>
-
-                                <option value="on_leave"
-                                    @selected(request('employment_status') === 'on_leave')>
-                                    On Leave
-                                </option>
+                                <option value="active" @selected(request('employment_status') === 'active')>Active</option>
+                                <option value="inactive" @selected(request('employment_status') === 'inactive')>Inactive</option>
+                                <option value="terminated" @selected(request('employment_status') === 'terminated')>Terminated</option>
+                                <option value="on_leave" @selected(request('employment_status') === 'on_leave')>On Leave</option>
                             </select>
                         </div>
 
                         <div class="kp-filter-actions">
-                            <button type="submit" class="kp-filter-submit">
-                                Generate Report
-                            </button>
-
-                            <a href="{{ route('reports.deductions.index') }}"
-                               class="kp-filter-reset">
+                            <button type="submit" class="kp-filter-submit">Generate Report</button>
+                            <a href="{{ route('reports.deductions.index') }}" class="kp-filter-reset">
                                 Reset Filters
                             </a>
                         </div>
@@ -1257,19 +1096,22 @@
                 @if ($rows->isNotEmpty())
                     <div class="kp-table-wrapper">
                         <table class="kp-table">
+
                             <thead>
                                 <tr>
                                     <th class="kp-number">#</th>
                                     <th>Employee</th>
                                     <th>Department</th>
                                     <th>Position</th>
-                                    <th class="amount">PAYE</th>
-                                    <th class="amount">NSSF</th>
-                                    <th class="amount">SHIF</th>
-                                    <th class="amount">Housing Levy</th>
-                                    <th class="amount">HELB</th>
-                                    <th class="amount">Pension</th>
-                                    <th class="amount">Other</th>
+
+                                    @foreach ($statutoryColumns as $label)
+                                        <th class="amount">{{ $label }}</th>
+                                    @endforeach
+
+                                    @foreach ($deductionColumns as $column)
+                                        <th class="amount">{{ $column['label'] }}</th>
+                                    @endforeach
+
                                     <th class="amount">Total Deductions</th>
                                     <th class="amount">Net Salary</th>
                                 </tr>
@@ -1300,33 +1142,21 @@
                                             {{ data_get($row, 'position', '—') }}
                                         </td>
 
-                                        <td class="kp-amount {{ (float) data_get($row, 'paye', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'paye', 0), 2) }}
-                                        </td>
+                                        @foreach ($statutoryColumns as $key => $label)
+                                            @php $amount = (float) data_get($row, $key, 0); @endphp
+                                            <td class="kp-amount {{ $amount == 0 ? 'kp-zero' : '' }}">
+                                                {{ number_format($amount, 2) }}
+                                            </td>
+                                        @endforeach
 
-                                        <td class="kp-amount {{ (float) data_get($row, 'nssf', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'nssf', 0), 2) }}
-                                        </td>
-
-                                        <td class="kp-amount {{ (float) data_get($row, 'shif', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'shif', 0), 2) }}
-                                        </td>
-
-                                        <td class="kp-amount {{ (float) data_get($row, 'housing_levy', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'housing_levy', 0), 2) }}
-                                        </td>
-
-                                        <td class="kp-amount {{ (float) data_get($row, 'helb', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'helb', 0), 2) }}
-                                        </td>
-
-                                        <td class="kp-amount {{ (float) data_get($row, 'pension', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'pension', 0), 2) }}
-                                        </td>
-
-                                        <td class="kp-amount {{ (float) data_get($row, 'other_deductions', 0) == 0 ? 'kp-zero' : '' }}">
-                                            {{ number_format((float) data_get($row, 'other_deductions', 0), 2) }}
-                                        </td>
+                                        @foreach ($deductionColumns as $column)
+                                            @php
+                                                $amount = $deductionAmount($row, $column['key']);
+                                            @endphp
+                                            <td class="kp-amount {{ $amount == 0 ? 'kp-zero' : '' }}">
+                                                {{ number_format($amount, 2) }}
+                                            </td>
+                                        @endforeach
 
                                         <td class="kp-amount kp-total-cell">
                                             {{ number_format((float) data_get($row, 'total_deductions', 0), 2) }}
@@ -1343,33 +1173,17 @@
                                 <tr class="kp-grand-total">
                                     <td colspan="4">GRAND TOTAL</td>
 
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'paye', 0), 2) }}
-                                    </td>
+                                    @foreach ($statutoryColumns as $key => $label)
+                                        <td class="kp-amount">
+                                            {{ number_format((float) data_get($totals, $key, 0), 2) }}
+                                        </td>
+                                    @endforeach
 
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'nssf', 0), 2) }}
-                                    </td>
-
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'shif', 0), 2) }}
-                                    </td>
-
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'housing_levy', 0), 2) }}
-                                    </td>
-
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'helb', 0), 2) }}
-                                    </td>
-
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'pension', 0), 2) }}
-                                    </td>
-
-                                    <td class="kp-amount">
-                                        {{ number_format((float) data_get($totals, 'other_deductions', 0), 2) }}
-                                    </td>
+                                    @foreach ($deductionColumns as $column)
+                                        <td class="kp-amount">
+                                            {{ number_format($deductionTotal($column['key']), 2) }}
+                                        </td>
+                                    @endforeach
 
                                     <td class="kp-amount">
                                         {{ number_format((float) data_get($totals, 'total_deductions', 0), 2) }}
@@ -1380,15 +1194,14 @@
                                     </td>
                                 </tr>
                             </tfoot>
+
                         </table>
                     </div>
                 @else
                     <div class="kp-empty-state">
                         <div class="kp-empty-icon">
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.8"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="11" cy="11" r="7"/>
                                 <path d="m20 20-4-4"/>
                                 <path d="M8.5 11h5"/>
@@ -1398,8 +1211,8 @@
                         <h3 class="kp-empty-title">No deduction records found</h3>
 
                         <p class="kp-empty-text">
-                            No processed payroll records match the selected payroll
-                            period and filters. Try another period or remove some filters.
+                            No processed payroll records match the selected payroll period and filters.
+                            Try another period or remove some filters.
                         </p>
                     </div>
                 @endif
@@ -1407,10 +1220,8 @@
             @else
                 <div class="kp-empty-state">
                     <div class="kp-empty-icon">
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round"
-                             aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 4h16v16H4z"/>
                             <path d="M8 8h8"/>
                             <path d="M8 12h5"/>
@@ -1421,9 +1232,8 @@
                     <h3 class="kp-empty-title">Select a payroll period</h3>
 
                     <p class="kp-empty-text">
-                        Select a payroll period above to generate a detailed deduction
-                        report covering PAYE, NSSF, SHIF, Housing Levy, HELB, Pension
-                        and other employee deductions.
+                        Select a payroll period above to generate a detailed deduction report
+                        showing statutory deductions and each configured deduction separately.
                     </p>
                 </div>
             @endif

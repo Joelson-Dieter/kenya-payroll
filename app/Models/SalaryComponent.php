@@ -33,7 +33,7 @@ class SalaryComponent extends Model
     ];
 
     /**
-     * The attributes that should be cast.
+     * Attribute casts.
      */
     protected function casts(): array
     {
@@ -55,9 +55,6 @@ class SalaryComponent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Salary structure component configurations.
-     */
     public function structureComponents(): HasMany
     {
         return $this->hasMany(
@@ -66,9 +63,6 @@ class SalaryComponent extends Model
         );
     }
 
-    /**
-     * Salary structures using this component.
-     */
     public function salaryStructures(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -96,116 +90,71 @@ class SalaryComponent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Scope to active components.
-     */
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', 'active');
     }
 
-    /**
-     * Scope to inactive components.
-     */
     public function scopeInactive(Builder $query): Builder
     {
         return $query->where('status', 'inactive');
     }
 
-    /**
-     * Scope to earning components.
-     */
     public function scopeEarnings(Builder $query): Builder
     {
         return $query->where('type', 'earning');
     }
 
-    /**
-     * Scope to deduction components.
-     */
     public function scopeDeductions(Builder $query): Builder
     {
         return $query->where('type', 'deduction');
     }
 
-    /**
-     * Scope to employer contribution components.
-     */
     public function scopeEmployer(Builder $query): Builder
     {
         return $query->where('type', 'employer');
     }
 
-    /**
-     * Scope to statutory components.
-     */
     public function scopeStatutory(Builder $query): Builder
     {
         return $query->where('statutory', true);
     }
 
-    /**
-     * Scope to taxable components.
-     */
     public function scopeTaxable(Builder $query): Builder
     {
         return $query->where('taxable', true);
     }
 
-    /**
-     * Scope to non-taxable components.
-     */
     public function scopeNonTaxable(Builder $query): Builder
     {
         return $query->where('taxable', false);
     }
 
-    /**
-     * Scope to pensionable components.
-     */
     public function scopePensionable(Builder $query): Builder
     {
         return $query->where('pensionable', true);
     }
 
-    /**
-     * Scope to recurring components.
-     */
     public function scopeRecurring(Builder $query): Builder
     {
         return $query->where('recurring', true);
     }
 
-    /**
-     * Scope to one-off components.
-     */
     public function scopeOneOff(Builder $query): Builder
     {
         return $query->where('recurring', false);
     }
 
-    /**
-     * Scope to fixed-value components.
-     */
     public function scopeFixed(Builder $query): Builder
     {
         return $query->where('calculation_type', 'fixed');
     }
 
-    /**
-     * Scope to percentage components.
-     */
     public function scopePercentage(Builder $query): Builder
     {
-        return $query->where(
-            'calculation_type',
-            'percentage'
-        );
+        return $query->where('calculation_type', 'percentage');
     }
 
-    /**
-     * Scope to components calculated from basic salary.
-     */
     public function scopePercentageOfBasic(Builder $query): Builder
     {
         return $query->where(
@@ -214,9 +163,6 @@ class SalaryComponent extends Model
         );
     }
 
-    /**
-     * Scope by component code.
-     */
     public function scopeWithCode(
         Builder $query,
         string $code
@@ -224,9 +170,6 @@ class SalaryComponent extends Model
         return $query->where('code', $code);
     }
 
-    /**
-     * Scope to components matching a search term.
-     */
     public function scopeSearch(
         Builder $query,
         ?string $search
@@ -251,65 +194,41 @@ class SalaryComponent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Determine whether this is an earning.
-     */
     public function isEarning(): bool
     {
         return $this->type === 'earning';
     }
 
-    /**
-     * Determine whether this is a deduction.
-     */
     public function isDeduction(): bool
     {
         return $this->type === 'deduction';
     }
 
-    /**
-     * Determine whether this is an employer contribution.
-     */
     public function isEmployerContribution(): bool
     {
         return $this->type === 'employer';
     }
 
-    /**
-     * Determine whether the component is statutory.
-     */
     public function isStatutory(): bool
     {
-        return $this->statutory;
+        return (bool) $this->statutory;
     }
 
-    /**
-     * Determine whether the component is taxable.
-     */
     public function isTaxable(): bool
     {
-        return $this->taxable;
+        return (bool) $this->taxable;
     }
 
-    /**
-     * Determine whether the component is pensionable.
-     */
     public function isPensionable(): bool
     {
-        return $this->pensionable;
+        return (bool) $this->pensionable;
     }
 
-    /**
-     * Determine whether the component is recurring.
-     */
     public function isRecurring(): bool
     {
-        return $this->recurring;
+        return (bool) $this->recurring;
     }
 
-    /**
-     * Determine whether the component is active.
-     */
     public function isActive(): bool
     {
         return $this->status === 'active';
@@ -321,56 +240,44 @@ class SalaryComponent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Determine whether this component uses a fixed amount.
-     */
     public function isFixed(): bool
     {
         return $this->calculation_type === 'fixed';
     }
 
-    /**
-     * Determine whether this component uses a percentage.
-     */
     public function isPercentage(): bool
     {
         return $this->calculation_type === 'percentage';
     }
 
-    /**
-     * Determine whether this component is calculated
-     * as a percentage of basic salary.
-     */
     public function isPercentageOfBasic(): bool
     {
         return $this->calculation_type === 'percentage_of_basic';
     }
 
     /**
-     * Calculate the component amount against a base amount.
+     * Calculate the component amount.
      *
-     * For fixed components:
-     *     returns the configured amount.
+     * Fixed:
+     * Returns the configured fixed amount.
      *
-     * For percentage components:
-     *     base × percentage / 100.
+     * Percentage:
+     * Calculates a percentage of the supplied base amount.
      *
-     * For percentage_of_basic:
-     *     basic salary × percentage / 100.
+     * Percentage of basic:
+     * Calculates a percentage of basic salary.
      */
     public function calculateAmount(
         float $baseAmount = 0,
         ?float $basicSalary = null
     ): float {
-        $value = (float) $this->default_value;
+        $value = (float) ($this->default_value ?? 0);
 
         $amount = match ($this->calculation_type) {
-            'percentage',
+            'percentage' => ($baseAmount * $value) / 100,
+
             'percentage_of_basic' => (
-                ($this->calculation_type === 'percentage_of_basic'
-                    ? ($basicSalary ?? $baseAmount)
-                    : $baseAmount)
-                * $value
+                ($basicSalary ?? $baseAmount) * $value
             ) / 100,
 
             default => $value,
@@ -380,25 +287,42 @@ class SalaryComponent extends Model
     }
 
     /**
-     * Apply configured minimum and maximum limits.
+     * Apply minimum and maximum amount limits.
      */
     public function applyLimits(float $amount): float
     {
-        if (
-            $this->minimum_value !== null
-            && $amount < (float) $this->minimum_value
-        ) {
-            $amount = (float) $this->minimum_value;
+        if ($this->minimum_value !== null) {
+            $amount = max(
+                $amount,
+                (float) $this->minimum_value
+            );
         }
 
-        if (
-            $this->maximum_value !== null
-            && $amount > (float) $this->maximum_value
-        ) {
-            $amount = (float) $this->maximum_value;
+        if ($this->maximum_value !== null) {
+            $amount = min(
+                $amount,
+                (float) $this->maximum_value
+            );
         }
 
-        return round($amount, 2);
+        return round(max(0, $amount), 2);
+    }
+
+    /**
+     * Determine whether this component can be used in payroll.
+     */
+    public function isAvailableForPayroll(): bool
+    {
+        return $this->isActive();
+    }
+
+    /**
+     * Determine whether the component should be included
+     * automatically in recurring payroll calculations.
+     */
+    public function shouldApplyAutomatically(): bool
+    {
+        return $this->isActive() && $this->isRecurring();
     }
 
     /*
@@ -407,9 +331,6 @@ class SalaryComponent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Human-readable component type.
-     */
     public function getTypeLabelAttribute(): string
     {
         return match ($this->type) {
@@ -420,9 +341,6 @@ class SalaryComponent extends Model
         };
     }
 
-    /**
-     * Human-readable calculation type.
-     */
     public function getCalculationTypeLabelAttribute(): string
     {
         return match ($this->calculation_type) {
@@ -439,9 +357,6 @@ class SalaryComponent extends Model
         };
     }
 
-    /**
-     * Human-readable status.
-     */
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {
@@ -451,9 +366,6 @@ class SalaryComponent extends Model
         };
     }
 
-    /**
-     * Format the default value for display.
-     */
     public function getFormattedDefaultValueAttribute(): string
     {
         if (
@@ -478,9 +390,6 @@ class SalaryComponent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Activate the component.
-     */
     public function activate(): bool
     {
         return $this->update([
@@ -488,9 +397,6 @@ class SalaryComponent extends Model
         ]);
     }
 
-    /**
-     * Deactivate the component.
-     */
     public function deactivate(): bool
     {
         return $this->update([

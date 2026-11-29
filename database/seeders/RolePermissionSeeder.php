@@ -119,6 +119,19 @@ class RolePermissionSeeder extends Seeder
             ['Reports', 'View Reports', 'reports.view'],
             ['Reports', 'Export Reports', 'reports.export'],
 
+            // Asset Management
+            ['Asset Management', 'View Assets', 'assets.view'],
+            ['Asset Management', 'Create Assets', 'assets.create'],
+            ['Asset Management', 'Edit Assets', 'assets.edit'],
+            ['Asset Management', 'Delete Assets', 'assets.delete'],
+            ['Asset Management', 'Issue Assets', 'assets.issue'],
+            ['Asset Management', 'Return Assets', 'assets.return'],
+            ['Asset Management', 'Transfer Asset Custody', 'assets.transfer'],
+            ['Asset Management', 'Move Assets Between Locations', 'assets.move-location'],
+            ['Asset Management', 'Start Asset Maintenance', 'assets.maintenance.start'],
+            ['Asset Management', 'Complete Asset Maintenance', 'assets.maintenance.complete'],
+            ['Asset Management', 'Dispose Assets', 'assets.dispose'],
+
             // Settings
             ['Settings', 'View Settings', 'settings.view'],
             ['Settings', 'Manage Settings', 'settings.manage'],
@@ -127,6 +140,9 @@ class RolePermissionSeeder extends Seeder
             ['Audit', 'View Audit Trail', 'audit.view'],
         ];
 
+        /*
+         * Create or update permissions.
+         */
         foreach ($permissions as [$module, $name, $slug]) {
             Permission::updateOrCreate(
                 ['slug' => $slug],
@@ -141,6 +157,9 @@ class RolePermissionSeeder extends Seeder
             );
         }
 
+        /*
+         * System roles.
+         */
         $roles = [
             'super-admin' => [
                 'name' => 'Super Administrator',
@@ -156,7 +175,7 @@ class RolePermissionSeeder extends Seeder
 
             'hr-manager' => [
                 'name' => 'HR Manager',
-                'description' => 'Manages employees, departments, positions, leave and HR-related payroll information.',
+                'description' => 'Manages employees, departments, positions, leave, asset custody and HR-related payroll information.',
                 'is_system' => true,
             ],
 
@@ -168,7 +187,7 @@ class RolePermissionSeeder extends Seeder
 
             'finance-officer' => [
                 'name' => 'Finance Officer',
-                'description' => 'Access to payroll financial information, reports and statutory reporting.',
+                'description' => 'Access to payroll financial information, asset records, reports and statutory reporting.',
                 'is_system' => true,
             ],
 
@@ -191,6 +210,10 @@ class RolePermissionSeeder extends Seeder
             );
         }
 
+        /*
+         * Super Administrator:
+         * All active permissions.
+         */
         $allPermissions = Permission::query()
             ->where('is_active', true)
             ->pluck('id')
@@ -201,8 +224,13 @@ class RolePermissionSeeder extends Seeder
             ?->permissions()
             ->sync($allPermissions);
 
+        /*
+         * Company Administrator:
+         * All permissions except Audit.
+         */
         $companyAdminPermissions = Permission::query()
             ->whereNotIn('module', ['Audit'])
+            ->where('is_active', true)
             ->pluck('id')
             ->all();
 
@@ -211,7 +239,12 @@ class RolePermissionSeeder extends Seeder
             ?->permissions()
             ->sync($companyAdminPermissions);
 
+        /*
+         * HR Manager:
+         * HR, leave and asset custody permissions.
+         */
         $hrPermissions = Permission::query()
+            ->where('is_active', true)
             ->whereIn('module', [
                 'Dashboard',
                 'Employees',
@@ -229,12 +262,31 @@ class RolePermissionSeeder extends Seeder
             ->pluck('id')
             ->all();
 
+        $hrAssetPermissions = Permission::query()
+            ->where('is_active', true)
+            ->whereIn('slug', [
+                'assets.view',
+                'assets.issue',
+                'assets.return',
+                'assets.transfer',
+            ])
+            ->pluck('id')
+            ->all();
+
         Role::where('slug', 'hr-manager')
             ->first()
             ?->permissions()
-            ->sync($hrPermissions);
+            ->sync(array_values(array_unique(array_merge(
+                $hrPermissions,
+                $hrAssetPermissions
+            ))));
 
+        /*
+         * Payroll Administrator:
+         * Payroll processing and payroll-related leave review.
+         */
         $payrollPermissions = Permission::query()
+            ->where('is_active', true)
             ->whereIn('module', [
                 'Dashboard',
                 'Payroll',
@@ -247,6 +299,7 @@ class RolePermissionSeeder extends Seeder
             ->all();
 
         $payrollLeavePermissions = Permission::query()
+            ->where('is_active', true)
             ->whereIn('slug', [
                 'leave-applications.view',
                 'leave-applications.payroll-review.view',
@@ -263,7 +316,12 @@ class RolePermissionSeeder extends Seeder
                 $payrollLeavePermissions
             ))));
 
+        /*
+         * Finance Officer:
+         * Financial, statutory, reporting and asset visibility.
+         */
         $financePermissions = Permission::query()
+            ->where('is_active', true)
             ->whereIn('module', [
                 'Dashboard',
                 'Payroll',
@@ -274,12 +332,26 @@ class RolePermissionSeeder extends Seeder
             ->pluck('id')
             ->all();
 
+        $financeAssetPermissions = Permission::query()
+            ->where('is_active', true)
+            ->where('slug', 'assets.view')
+            ->pluck('id')
+            ->all();
+
         Role::where('slug', 'finance-officer')
             ->first()
             ?->permissions()
-            ->sync($financePermissions);
+            ->sync(array_values(array_unique(array_merge(
+                $financePermissions,
+                $financeAssetPermissions
+            ))));
 
+        /*
+         * Employee:
+         * Personal dashboard and payslip access only.
+         */
         $employeePermissions = Permission::query()
+            ->where('is_active', true)
             ->whereIn('slug', [
                 'dashboard.view',
                 'payslips.view',
@@ -292,5 +364,14 @@ class RolePermissionSeeder extends Seeder
             ->first()
             ?->permissions()
             ->sync($employeePermissions);
+
+        /*
+         * Clear Spatie permission cache if available.
+         */
+        $permissionRegistrar = 'Spatie\\Permission\\PermissionRegistrar';
+
+        if (class_exists($permissionRegistrar)) {
+            app($permissionRegistrar)->forgetCachedPermissions();
+        }
     }
 }

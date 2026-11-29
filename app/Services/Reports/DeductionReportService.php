@@ -12,22 +12,6 @@ use Illuminate\Support\Str;
 
 class DeductionReportService
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Deduction Report Service
-    |--------------------------------------------------------------------------
-    |
-    | This service generates a management-focused deduction report from the
-    | processed payroll snapshots.
-    |
-    | The authoritative deduction values are the values stored on
-    | PayrollRunItem. We do not recalculate statutory deductions here.
-    |
-    */
-
-    /**
-     * Payroll statuses that represent an effective payroll run.
-     */
     protected array $effectiveStatuses = [
         'processed',
         'approved',
@@ -36,7 +20,7 @@ class DeductionReportService
     ];
 
     /**
-     * Generate the deduction report.
+     * Generate the deduction report from processed payroll snapshots.
      */
     public function generate(array $filters = []): array
     {
@@ -52,11 +36,6 @@ class DeductionReportService
             return $this->emptyReport();
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Find the effective payroll run
-        |--------------------------------------------------------------------------
-        */
         $payrollRun = PayrollRun::query()
             ->where('payroll_period_id', $period->id)
             ->whereIn('status', $this->effectiveStatuses)
@@ -69,259 +48,116 @@ class DeductionReportService
                 'payroll_run' => null,
                 'rows' => collect(),
                 'totals' => $this->emptyTotals(),
+                'deduction_columns' => [],
                 'filters' => $filters,
             ];
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Payroll Run Items
-        |--------------------------------------------------------------------------
-        */
         $query = PayrollRunItem::query();
 
         $this->applyRunFilter($query, $payrollRun);
-
         $this->applyFilters($query, $filters);
 
         $items = $query->get();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Format Report Rows
-        |--------------------------------------------------------------------------
-        */
         $rows = $items
-            ->map(function (PayrollRunItem $item) {
-                return $this->formatRow($item);
-            })
+            ->map(fn (PayrollRunItem $item) => $this->formatRow($item))
             ->filter(function (array $row) {
-                /*
-                 * Keep employees who have at least one deduction or
-                 * meaningful employee/payroll information.
-                 */
-                return (
-                    $row['total_deductions'] != 0
+                return $row['total_deductions'] != 0
+                    || $row['overtime'] != 0
                     || $row['net_salary'] != 0
                     || !empty($row['employee_number'])
-                    || !empty($row['employee_name'])
-                );
+                    || !empty($row['employee_name']);
             })
             ->values();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Apply Relationship / Snapshot Filters
-        |--------------------------------------------------------------------------
-        */
         $rows = $this->filterRows($rows, $filters);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Totals
-        |--------------------------------------------------------------------------
-        */
-        $totals = $this->calculateTotals($rows);
+        $deductionColumns = $this->buildDeductionColumns($rows);
 
         return [
             'period' => $period,
             'payroll_run' => $payrollRun,
             'rows' => $rows,
-            'totals' => $totals,
+            'totals' => $this->calculateTotals($rows),
+            'deduction_columns' => $deductionColumns,
             'filters' => $filters,
         ];
     }
 
     /**
-     * Restrict PayrollRunItem records to the selected payroll run.
+     * Restrict items to the selected payroll run.
      */
     protected function applyRunFilter(
         Builder $query,
         PayrollRun $payrollRun
     ): void {
         if (Schema::hasColumn('payroll_run_items', 'payroll_run_id')) {
-            $query->where(
-                'payroll_run_id',
-                $payrollRun->id
-            );
+            $query->where('payroll_run_id', $payrollRun->id);
 
             return;
         }
 
-        /*
-         * Fallback for projects where the run relationship uses
-         * another conventional column.
-         */
         if (Schema::hasColumn('payroll_run_items', 'run_id')) {
-            $query->where(
-                'run_id',
-                $payrollRun->id
-            );
+            $query->where('run_id', $payrollRun->id);
         }
     }
 
     /**
-     * Apply filters that can safely be applied at database level.
+     * Apply database-level filters.
      */
     protected function applyFilters(
         Builder $query,
         array $filters
     ): void {
-        /*
-        |--------------------------------------------------------------------------
-        | Employee
-        |--------------------------------------------------------------------------
-        */
-        if (
-            !empty($filters['employee_id'])
-            && Schema::hasColumn(
-                'payroll_run_items',
-                'employee_id'
-            )
-        ) {
-            $query->where(
-                'employee_id',
-                $filters['employee_id']
-            );
-        }
+        $filterColumns = [
+            'employee_id',
+            'employee_assignment_id',
+            'department_id',
+            'position_id',
+            'employment_status',
+        ];
 
-        /*
-        |--------------------------------------------------------------------------
-        | Employee Assignment
-        |--------------------------------------------------------------------------
-        */
-        if (
-            !empty($filters['employee_assignment_id'])
-            && Schema::hasColumn(
-                'payroll_run_items',
-                'employee_assignment_id'
-            )
-        ) {
-            $query->where(
-                'employee_assignment_id',
-                $filters['employee_assignment_id']
-            );
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Department
-        |--------------------------------------------------------------------------
-        */
-        if (
-            !empty($filters['department_id'])
-            && Schema::hasColumn(
-                'payroll_run_items',
-                'department_id'
-            )
-        ) {
-            $query->where(
-                'department_id',
-                $filters['department_id']
-            );
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Position
-        |--------------------------------------------------------------------------
-        */
-        if (
-            !empty($filters['position_id'])
-            && Schema::hasColumn(
-                'payroll_run_items',
-                'position_id'
-            )
-        ) {
-            $query->where(
-                'position_id',
-                $filters['position_id']
-            );
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Employment Status
-        |--------------------------------------------------------------------------
-        */
-        if (
-            !empty($filters['employment_status'])
-            && Schema::hasColumn(
-                'payroll_run_items',
-                'employment_status'
-            )
-        ) {
-            $query->where(
-                'employment_status',
-                $filters['employment_status']
-            );
+        foreach ($filterColumns as $column) {
+            if (
+                !empty($filters[$column])
+                && Schema::hasColumn('payroll_run_items', $column)
+            ) {
+                $query->where($column, $filters[$column]);
+            }
         }
     }
 
     /**
-     * Apply filters that may require employee/assignment relationships
-     * or snapshot data.
+     * Apply filters requiring resolved employee or snapshot information.
      */
     protected function filterRows(
         Collection $rows,
         array $filters
     ): Collection {
-        /*
-        |--------------------------------------------------------------------------
-        | Department
-        |--------------------------------------------------------------------------
-        */
-        if (!empty($filters['department_id'])) {
-            $departmentId = (string) $filters['department_id'];
+        foreach (['department_id', 'position_id'] as $filter) {
+            if (empty($filters[$filter])) {
+                continue;
+            }
+
+            $value = (string) $filters[$filter];
 
             $rows = $rows->filter(
-                function (array $row) use ($departmentId) {
-                    return (string) (
-                        $row['department_id'] ?? ''
-                    ) === $departmentId;
-                }
+                fn (array $row) =>
+                    (string) ($row[$filter] ?? '') === $value
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Position
-        |--------------------------------------------------------------------------
-        */
-        if (!empty($filters['position_id'])) {
-            $positionId = (string) $filters['position_id'];
-
-            $rows = $rows->filter(
-                function (array $row) use ($positionId) {
-                    return (string) (
-                        $row['position_id'] ?? ''
-                    ) === $positionId;
-                }
-            );
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Employment Status
-        |--------------------------------------------------------------------------
-        */
         if (!empty($filters['employment_status'])) {
-            $status = Str::lower(
-                trim(
-                    (string) $filters['employment_status']
-                )
-            );
+            $status = Str::lower(trim(
+                (string) $filters['employment_status']
+            ));
 
             $rows = $rows->filter(
-                function (array $row) use ($status) {
-                    return Str::lower(
-                        trim(
-                            (string) (
-                                $row['employment_status'] ?? ''
-                            )
-                        )
-                    ) === $status;
-                }
+                fn (array $row) =>
+                    Str::lower(trim(
+                        (string) ($row['employment_status'] ?? '')
+                    )) === $status
             );
         }
 
@@ -329,33 +165,22 @@ class DeductionReportService
     }
 
     /**
-     * Format one PayrollRunItem into a report row.
+     * Format one processed payroll item.
      */
-    protected function formatRow(
-        PayrollRunItem $item
-    ): array {
-        /*
-        |--------------------------------------------------------------------------
-        | Resolve Employee
-        |--------------------------------------------------------------------------
-        */
+    protected function formatRow(PayrollRunItem $item): array
+    {
         $employee = $this->resolveEmployee($item);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Metadata Snapshot
-        |--------------------------------------------------------------------------
-        |
-        | PayrollRunItem currently stores the authoritative earnings and
-        | deduction amounts as database columns. Metadata is only used as
-        | supplementary/fallback information.
-        |
-        */
         $metadata = $this->decodeSnapshot(
-            $this->safeAttribute(
-                $item,
-                'metadata'
-            )
+            $this->safeAttribute($item, 'metadata')
+        );
+
+        $deductionsSnapshot = $this->decodeSnapshot(
+            $this->safeAttribute($item, 'deductions_snapshot')
+        );
+
+        $earningsSnapshot = $this->decodeSnapshot(
+            $this->safeAttribute($item, 'earnings_snapshot')
         );
 
         /*
@@ -363,28 +188,16 @@ class DeductionReportService
         | Employee Details
         |--------------------------------------------------------------------------
         */
+
         $employeeNumber = $this->firstString([
             $this->value($item, [
                 'employee_number',
                 'staff_number',
                 'employee_no',
             ]),
-
-            data_get(
-                $metadata,
-                'employee_number'
-            ),
-
-            data_get(
-                $metadata,
-                'staff_number'
-            ),
-
-            data_get(
-                $metadata,
-                'employee_no'
-            ),
-
+            data_get($metadata, 'employee_number'),
+            data_get($metadata, 'staff_number'),
+            data_get($metadata, 'employee_no'),
             $employee?->employee_number,
             $employee?->staff_number,
             $employee?->employee_no,
@@ -396,89 +209,106 @@ class DeductionReportService
             $metadata
         );
 
-        /*
-        |--------------------------------------------------------------------------
-        | Department
-        |--------------------------------------------------------------------------
-        */
         $department = $this->resolveDepartment(
             $item,
             $employee,
             $metadata
         );
 
-        /*
-        |--------------------------------------------------------------------------
-        | Position
-        |--------------------------------------------------------------------------
-        */
         $position = $this->resolvePosition(
             $item,
             $employee,
             $metadata
         );
 
-        /*
-        |--------------------------------------------------------------------------
-        | Employment Status
-        |--------------------------------------------------------------------------
-        */
         $employmentStatus = $this->firstString([
-            $this->value($item, [
-                'employment_status',
-            ]),
-
-            data_get(
-                $metadata,
-                'employment_status'
-            ),
-
-            data_get(
-                $metadata,
-                'employee_status'
-            ),
-
+            $this->value($item, ['employment_status']),
+            data_get($metadata, 'employment_status'),
+            data_get($metadata, 'employee_status'),
             $employee?->employment_status,
             $employee?->status,
         ]);
 
         /*
         |--------------------------------------------------------------------------
-        | Employee Deductions
+        | Statutory Deductions
         |--------------------------------------------------------------------------
-        |
-        | IMPORTANT:
-        |
-        | Do not use $item->deductions here.
-        |
-        | PayrollRunItem::deductions() is an instance helper and not an
-        | Eloquent relationship. Accessing $item->deductions causes Laravel
-        | to treat it as a relationship and results in:
-        |
-        | "PayrollRunItem::deductions must return a relationship instance."
-        |
-        | The authoritative values are stored directly on PayrollRunItem.
-        |
         */
-        $paye = $this->numericAttribute(
-            $item,
-            'paye'
-        );
 
-        $nssf = $this->numericAttribute(
-            $item,
-            'nssf'
-        );
-
-        $shif = $this->numericAttribute(
-            $item,
-            'shif'
-        );
+        $paye = $this->numericAttribute($item, 'paye');
+        $nssf = $this->numericAttribute($item, 'nssf');
+        $shif = $this->numericAttribute($item, 'shif');
 
         $housingLevy = $this->numericAttribute(
             $item,
             'housing_levy'
         );
+
+        $pension = $this->numericAttribute(
+            $item,
+            'pension_deductions'
+        );
+
+        $helb = $this->resolveSnapshotAmount(
+            $item,
+            [
+                'helb',
+                'helb_deduction',
+                'helb_repayment',
+                'helb_amount',
+            ],
+            $deductionsSnapshot,
+            $metadata,
+            [
+                'helb',
+                'helb_deduction',
+                'helb_repayment',
+                'helb_loan',
+                'helb_amount',
+            ]
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Named Configured Deductions
+        |--------------------------------------------------------------------------
+        |
+        | Each configured deduction is extracted separately.
+        | For example:
+        |
+        | SACCO           => SACCO Contribution
+        | SACCO_LOAN      => SACCO Loan Repayment
+        | WELFARE         => Welfare
+        | STAFF_LOAN      => Staff Loan Repayment
+        |
+        | These are not combined into one SACCO or Other amount.
+        |
+        */
+
+        $deductionLines = $this->extractNamedDeductions(
+            $deductionsSnapshot
+        );
+
+        $deductionAmounts = [];
+
+        foreach ($deductionLines as $line) {
+            $key = $line['key'];
+
+            $deductionAmounts[$key] = round(
+                ($deductionAmounts[$key] ?? 0) + $line['amount'],
+                2
+            );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Legacy Deduction Fields
+        |--------------------------------------------------------------------------
+        |
+        | Retained for compatibility with existing payroll records.
+        | They are not used to rename or merge snapshot deductions.
+        |
+        */
 
         $loanDeductions = $this->numericAttribute(
             $item,
@@ -490,11 +320,6 @@ class DeductionReportService
             'advance_deductions'
         );
 
-        $pension = $this->numericAttribute(
-            $item,
-            'pension_deductions'
-        );
-
         $otherStoredDeductions = $this->numericAttribute(
             $item,
             'other_deductions'
@@ -502,88 +327,59 @@ class DeductionReportService
 
         /*
         |--------------------------------------------------------------------------
-        | HELB
+        | SACCO Compatibility Value
         |--------------------------------------------------------------------------
         |
-        | There is no dedicated HELB column in the current PayrollRunItem
-        | schema. Try metadata first, then fall back to common nested values.
+        | This compatibility field represents SACCO Contribution only.
+        | SACCO Loan Repayment remains a separate named deduction.
         |
         */
-        $helb = $this->resolveHelb(
-            $metadata
-        );
+
+        $sacco = 0.0;
+
+        foreach ($deductionLines as $line) {
+            $normalized = $this->normalizeIdentity(
+                $line['code'] . ' ' . $line['label']
+            );
+
+            if (
+                str_contains($normalized, 'sacco')
+                && !str_contains($normalized, 'loan')
+                && !str_contains($normalized, 'repayment')
+            ) {
+                $sacco += $line['amount'];
+            }
+        }
 
         /*
         |--------------------------------------------------------------------------
         | Total Deductions
         |--------------------------------------------------------------------------
+        |
+        | The posted payroll total remains authoritative.
+        | We do not reconstruct a posted total from report categories.
+        |
         */
+
         $storedTotalDeductions = $this->numericAttribute(
             $item,
             'total_deductions'
         );
 
-        /*
-         * If the payroll snapshot has a valid stored total, use it as the
-         * authoritative total.
-         */
         if ($storedTotalDeductions > 0) {
             $totalDeductions = $storedTotalDeductions;
         } else {
-            /*
-             * Fallback calculation for legacy/incomplete payroll snapshots.
-             */
             $totalDeductions = round(
                 $paye
                 + $nssf
                 + $shif
                 + $housingLevy
+                + $helb
+                + $pension
+                + array_sum($deductionAmounts)
                 + $loanDeductions
                 + $advanceDeductions
-                + $pension
-                + $otherStoredDeductions
-                + $helb,
-                2
-            );
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Other Deductions
-        |--------------------------------------------------------------------------
-        |
-        | We distinguish the known categories from the total. This ensures
-        | the report does not double-count loans, advances or other stored
-        | deductions.
-        |
-        */
-        $knownDeductions = round(
-            $paye
-            + $nssf
-            + $shif
-            + $housingLevy
-            + $helb
-            + $pension
-            + $loanDeductions
-            + $advanceDeductions,
-            2
-        );
-
-        /*
-         * Prefer the explicitly stored other_deductions value when present.
-         */
-        $otherDeductions = $otherStoredDeductions;
-
-        /*
-         * If the stored total is greater than the known categories and the
-         * explicit other-deductions column is empty, calculate the balance.
-         */
-        if (
-            $otherDeductions <= 0
-            && $storedTotalDeductions > $knownDeductions
-        ) {
-            $otherDeductions = round(
-                $storedTotalDeductions - $knownDeductions,
+                + $otherStoredDeductions,
                 2
             );
         }
@@ -593,153 +389,612 @@ class DeductionReportService
         | Net Salary
         |--------------------------------------------------------------------------
         */
-        $netSalary = $this->numericAttribute(
-            $item,
-            'net_pay'
-        );
+
+        $netSalary = $this->numericAttribute($item, 'net_pay');
 
         if ($netSalary <= 0) {
             $netSalary = $this->firstNumeric([
-                data_get(
-                    $metadata,
-                    'net_salary'
-                ),
-
-                data_get(
-                    $metadata,
-                    'net_pay'
-                ),
-
-                data_get(
-                    $metadata,
-                    'net'
-                ),
+                data_get($metadata, 'net_salary'),
+                data_get($metadata, 'net_pay'),
+                data_get($metadata, 'net'),
             ]);
         }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Overtime
+        |--------------------------------------------------------------------------
+        */
+
+        $overtime = $this->resolveSnapshotAmount(
+            $item,
+            [
+                'overtime',
+                'overtime_amount',
+                'overtime_pay',
+                'overtime_earnings',
+                'overtime_total',
+            ],
+            $earningsSnapshot,
+            $metadata,
+            [
+                'overtime',
+                'overtime_amount',
+                'overtime_pay',
+                'overtime_earnings',
+                'overtime_total',
+            ]
+        );
 
         /*
         |--------------------------------------------------------------------------
         | Department / Position IDs
         |--------------------------------------------------------------------------
         */
+
         $departmentId = $this->firstString([
-            $this->value($item, [
-                'department_id',
-            ]),
-
-            data_get(
-                $metadata,
-                'department_id'
-            ),
-
-            data_get(
-                $metadata,
-                'department.id'
-            ),
-
+            $this->value($item, ['department_id']),
+            data_get($metadata, 'department_id'),
+            data_get($metadata, 'department.id'),
             $employee?->department_id,
         ]);
 
         $positionId = $this->firstString([
-            $this->value($item, [
-                'position_id',
-            ]),
-
-            data_get(
-                $metadata,
-                'position_id'
-            ),
-
-            data_get(
-                $metadata,
-                'position.id'
-            ),
-
+            $this->value($item, ['position_id']),
+            data_get($metadata, 'position_id'),
+            data_get($metadata, 'position.id'),
             $employee?->position_id,
         ]);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Return Row
-        |--------------------------------------------------------------------------
-        */
         return [
             'id' => $item->id,
 
             'employee_id' => $employee?->id
-                ?? $this->value(
-                    $item,
-                    ['employee_id']
-                ),
+                ?? $this->value($item, ['employee_id']),
 
             'employee_number' => $employeeNumber,
-
             'employee_name' => $employeeName,
 
             'department_id' => $departmentId,
-
             'department' => $department,
 
             'position_id' => $positionId,
-
             'position' => $position,
 
             'employment_status' => $employmentStatus,
 
             'paye' => round($paye, 2),
-
             'nssf' => round($nssf, 2),
-
             'shif' => round($shif, 2),
+            'housing_levy' => round($housingLevy, 2),
+            'helb' => round($helb, 2),
+            'pension' => round($pension, 2),
 
-            'housing_levy' => round(
-                $housingLevy,
-                2
-            ),
+            'sacco' => round($sacco, 2),
 
-            'helb' => round(
-                $helb,
-                2
-            ),
+            'loan_deductions' => round($loanDeductions, 2),
+            'advance_deductions' => round($advanceDeductions, 2),
 
-            'pension' => round(
-                $pension,
-                2
-            ),
+            // Kept as the original stored value. No SACCO subtraction.
+            'other_deductions' => round($otherStoredDeductions, 2),
 
-            'loan_deductions' => round(
-                $loanDeductions,
-                2
-            ),
+            // Dynamic configured deduction data.
+            'deduction_lines' => $deductionLines,
+            'deduction_amounts' => $deductionAmounts,
 
-            'advance_deductions' => round(
-                $advanceDeductions,
-                2
-            ),
-
-            'other_deductions' => round(
-                $otherDeductions,
-                2
-            ),
-
-            'total_deductions' => round(
-                $totalDeductions,
-                2
-            ),
-
-            'net_salary' => round(
-                $netSalary,
-                2
-            ),
+            'total_deductions' => round($totalDeductions, 2),
+            'net_salary' => round($netSalary, 2),
+            'overtime' => round($overtime, 2),
         ];
     }
 
     /**
-     * Resolve the employee associated with a payroll item.
+     * Extract configured deductions from a deductions snapshot.
      */
-    protected function resolveEmployee(
-        PayrollRunItem $item
-    ) {
+    protected function extractNamedDeductions(array $snapshot): array
+    {
+        $collected = [];
+
+        $this->walkDeductionSnapshot(
+            $snapshot,
+            $collected
+        );
+
+        $result = [];
+
+        foreach ($collected as $key => $line) {
+            if ($line['amount'] <= 0) {
+                continue;
+            }
+
+            $result[] = [
+                'key' => $key,
+                'code' => $line['code'],
+                'label' => $line['label'],
+                'amount' => round($line['amount'], 2),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Recursively inspect the snapshot for individual deduction entries.
+     */
+    protected function walkDeductionSnapshot(
+        array $data,
+        array &$collected,
+        string $parentKey = ''
+    ): void {
+        foreach ($data as $key => $entry) {
+            $keyText = is_string($key) ? $key : '';
+
+            if (!is_array($entry)) {
+                /*
+                 * Support direct keyed amounts, for example:
+                 * ['WELFARE' => 200]
+                 */
+                if ($keyText !== '') {
+                    $amount = $this->extractNumericValue($entry);
+
+                    if (
+                        $amount !== null
+                        && $amount > 0
+                        && !$this->isStatutoryDeduction($keyText)
+                    ) {
+                        $this->addNamedDeduction(
+                            $collected,
+                            $keyText,
+                            $keyText,
+                            $amount
+                        );
+                    }
+                }
+
+                continue;
+            }
+
+            $identity = $this->resolveSnapshotIdentity(
+                $entry,
+                $keyText,
+                $parentKey
+            );
+
+            $amount = $this->extractSnapshotEntryAmount($entry);
+
+            $type = Str::lower(trim((string) (
+                $entry['type']
+                ?? $entry['component_type']
+                ?? $entry['kind']
+                ?? ''
+            )));
+
+            $isEarning = in_array($type, [
+                'earning',
+                'earnings',
+                'allowance',
+                'income',
+                'benefit',
+            ], true);
+
+            $isDeduction = in_array($type, [
+                'deduction',
+                'deductions',
+                'statutory_deduction',
+            ], true);
+
+            if (
+                $amount !== null
+                && $amount > 0
+                && !$isEarning
+                && $identity['label'] !== ''
+                && !$this->isStatutoryDeduction(
+                    $identity['code'] . ' ' . $identity['label']
+                )
+            ) {
+                /*
+                 * A snapshot explicitly marked as an earning must
+                 * never appear in the deduction report.
+                 */
+                if ($isDeduction || $type === '') {
+                    $this->addNamedDeduction(
+                        $collected,
+                        $identity['code'],
+                        $identity['label'],
+                        $amount
+                    );
+
+                    // Do not recurse into an already captured entry.
+                    continue;
+                }
+            }
+
+            $this->walkDeductionSnapshot(
+                $entry,
+                $collected,
+                $keyText !== '' ? $keyText : $parentKey
+            );
+        }
+    }
+
+    /**
+     * Resolve the code and display label of a snapshot entry.
+     */
+    protected function resolveSnapshotIdentity(
+        array $entry,
+        string $key = '',
+        string $parentKey = ''
+    ): array {
+        $code = $this->firstString([
+            $entry['code'] ?? null,
+            $entry['component_code'] ?? null,
+            $entry['deduction_code'] ?? null,
+            $entry['salary_component_code'] ?? null,
+            $entry['slug'] ?? null,
+            $key,
+        ]);
+
+        $label = $this->firstString([
+            $entry['label'] ?? null,
+            $entry['component_name'] ?? null,
+            $entry['deduction_name'] ?? null,
+            $entry['salary_component_name'] ?? null,
+            $entry['name'] ?? null,
+            $entry['description'] ?? null,
+            $entry['title'] ?? null,
+            $key,
+            $parentKey,
+        ]);
+
+        return [
+            'code' => $code !== '' ? $code : $label,
+            'label' => $label,
+        ];
+    }
+
+    /**
+     * Add an amount to a named deduction bucket.
+     */
+    protected function addNamedDeduction(
+        array &$collected,
+        string $code,
+        string $label,
+        float $amount
+    ): void {
+        $code = trim($code);
+        $label = trim($label);
+
+        if ($label === '') {
+            $label = $code;
+        }
+
+        if ($code === '') {
+            $code = $label;
+        }
+
+        if ($label === '') {
+            return;
+        }
+
+        $key = Str::slug($code);
+
+        if ($key === '') {
+            $key = Str::slug($label);
+        }
+
+        if ($key === '') {
+            return;
+        }
+
+        if (!isset($collected[$key])) {
+            $collected[$key] = [
+                'code' => $code,
+                'label' => $label,
+                'amount' => 0.0,
+            ];
+        }
+
+        $collected[$key]['amount'] += $amount;
+    }
+
+    /**
+     * Identify statutory deductions so they are not duplicated
+     * in the dynamic configured deduction columns.
+     */
+    protected function isStatutoryDeduction(string $identity): bool
+    {
+        $normalized = $this->normalizeIdentity($identity);
+
+        $statutoryAliases = [
+            'paye',
+            'payasyouearn',
+            'nssf',
+            'shif',
+            'sha',
+            'nhif',
+            'housinglevy',
+            'affordablehousinglevy',
+            'helb',
+            'helbrepayment',
+            'pension',
+            'pensiondeduction',
+            'employee pension',
+        ];
+
+        foreach ($statutoryAliases as $alias) {
+            $alias = $this->normalizeIdentity($alias);
+
+            if ($normalized === $alias) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Normalize a code or label for comparison.
+     */
+    protected function normalizeIdentity(string $value): string
+    {
+        return preg_replace(
+            '/[^a-z0-9]/',
+            '',
+            Str::lower($value)
+        ) ?? '';
+    }
+
+    /**
+     * Build dynamic deduction columns for the report.
+     */
+    protected function buildDeductionColumns(Collection $rows): array
+    {
+        $columns = [];
+
+        foreach ($rows as $row) {
+            foreach (($row['deduction_lines'] ?? []) as $line) {
+                $key = $line['key'];
+
+                if (!isset($columns[$key])) {
+                    $columns[$key] = [
+                        'key' => $key,
+                        'code' => $line['code'],
+                        'label' => $line['label'],
+                        'total' => 0.0,
+                    ];
+                }
+
+                $columns[$key]['total'] += (float) $line['amount'];
+            }
+        }
+
+        foreach ($columns as &$column) {
+            $column['total'] = round($column['total'], 2);
+        }
+
+        unset($column);
+
+        return array_values($columns);
+    }
+
+    /**
+     * Resolve a deduction or earnings amount from known locations.
+     */
+    protected function resolveSnapshotAmount(
+        PayrollRunItem $item,
+        array $columnCandidates,
+        array $primarySnapshot,
+        array $metadata,
+        array $snapshotCandidates
+    ): float {
+        $explicitZero = null;
+
+        foreach ($columnCandidates as $column) {
+            if (!Schema::hasColumn('payroll_run_items', $column)) {
+                continue;
+            }
+
+            $value = $this->extractNumericValue(
+                $item->getAttribute($column)
+            );
+
+            if ($value === null) {
+                continue;
+            }
+
+            if ($value > 0) {
+                return $value;
+            }
+
+            if ($value == 0) {
+                $explicitZero = 0.0;
+            }
+        }
+
+        $value = $this->findSnapshotAmount(
+            $primarySnapshot,
+            $snapshotCandidates
+        );
+
+        if ($value !== null && $value > 0) {
+            return $value;
+        }
+
+        if ($value !== null && $value == 0) {
+            $explicitZero = 0.0;
+        }
+
+        $value = $this->findSnapshotAmount(
+            $metadata,
+            $snapshotCandidates
+        );
+
+        if ($value !== null && $value > 0) {
+            return $value;
+        }
+
+        if ($value !== null && $value == 0) {
+            $explicitZero = 0.0;
+        }
+
+        return $explicitZero ?? 0.0;
+    }
+
+    /**
+     * Find a snapshot amount using supported aliases.
+     */
+    protected function findSnapshotAmount(
+        array $snapshot,
+        array $candidates
+    ): ?float {
+        foreach ($candidates as $candidate) {
+            $value = data_get($snapshot, $candidate);
+
+            $numeric = $this->extractSnapshotEntryAmount($value);
+
+            if ($numeric !== null && $numeric > 0) {
+                return $numeric;
+            }
+        }
+
+        return $this->searchSnapshotRecursively(
+            $snapshot,
+            $candidates
+        );
+    }
+
+    /**
+     * Recursively search a snapshot for a matching amount.
+     */
+    protected function searchSnapshotRecursively(
+        array $data,
+        array $candidates,
+        string $parentKey = ''
+    ): ?float {
+        foreach ($data as $key => $entry) {
+            $keyText = is_string($key) ? $key : '';
+
+            $identityValues = [
+                $keyText,
+                $parentKey,
+            ];
+
+            if (is_array($entry)) {
+                foreach ([
+                    'code',
+                    'slug',
+                    'name',
+                    'component',
+                    'component_code',
+                    'component_name',
+                    'salary_component_code',
+                    'salary_component_name',
+                    'deduction_code',
+                    'deduction_name',
+                    'label',
+                    'key',
+                ] as $field) {
+                    if (
+                        isset($entry[$field])
+                        && is_scalar($entry[$field])
+                    ) {
+                        $identityValues[] = (string) $entry[$field];
+                    }
+                }
+            }
+
+            $identity = $this->normalizeIdentity(
+                implode(' ', $identityValues)
+            );
+
+            foreach ($candidates as $candidate) {
+                $normalizedCandidate = $this->normalizeIdentity(
+                    $candidate
+                );
+
+                if (
+                    $normalizedCandidate !== ''
+                    && (
+                        $identity === $normalizedCandidate
+                        || str_contains(
+                            $identity,
+                            $normalizedCandidate
+                        )
+                    )
+                ) {
+                    $amount = $this->extractSnapshotEntryAmount(
+                        $entry
+                    );
+
+                    if ($amount !== null && $amount > 0) {
+                        return $amount;
+                    }
+                }
+            }
+
+            if (is_array($entry)) {
+                $nested = $this->searchSnapshotRecursively(
+                    $entry,
+                    $candidates,
+                    $keyText
+                );
+
+                if ($nested !== null && $nested > 0) {
+                    return $nested;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Extract an amount from a snapshot entry.
+     */
+    protected function extractSnapshotEntryAmount($value): ?float
+    {
+        $numeric = $this->extractNumericValue($value);
+
+        if ($numeric !== null) {
+            return $numeric;
+        }
+
+        if (!is_array($value)) {
+            return null;
+        }
+
+        foreach ([
+            'amount',
+            'value',
+            'total',
+            'employee_amount',
+            'deduction_amount',
+            'employee_deduction',
+            'deducted_amount',
+            'calculated_amount',
+            'contribution_amount',
+            'repayment_amount',
+            'pay_amount',
+        ] as $key) {
+            if (!array_key_exists($key, $value)) {
+                continue;
+            }
+
+            $numeric = $this->extractNumericValue($value[$key]);
+
+            if ($numeric !== null) {
+                return $numeric;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve employee relationship.
+     */
+    protected function resolveEmployee(PayrollRunItem $item)
+    {
         if (
             method_exists($item, 'employee')
             && $item->relationLoaded('employee')
@@ -755,11 +1010,9 @@ class DeductionReportService
         }
 
         if (
-            Schema::hasColumn(
-                'payroll_run_items',
-                'employee_id'
-            )
+            Schema::hasColumn('payroll_run_items', 'employee_id')
             && $item->employee_id
+            && method_exists($item, 'employee')
         ) {
             return $item->employee()->first();
         }
@@ -775,20 +1028,12 @@ class DeductionReportService
         $employee,
         array $metadata
     ): string {
-        /*
-        |--------------------------------------------------------------------------
-        | Direct relationship
-        |--------------------------------------------------------------------------
-        */
         if (
             method_exists($item, 'department')
             && $item->relationLoaded('department')
             && $item->department
         ) {
-            return $this->modelLabel(
-                $item->department,
-                'department'
-            );
+            return $this->modelLabel($item->department);
         }
 
         if (
@@ -796,26 +1041,17 @@ class DeductionReportService
             && $item->department()->exists()
         ) {
             return $this->modelLabel(
-                $item->department()->first(),
-                'department'
+                $item->department()->first()
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Employee relationship
-        |--------------------------------------------------------------------------
-        */
         if ($employee) {
             if (
                 method_exists($employee, 'department')
                 && $employee->relationLoaded('department')
                 && $employee->department
             ) {
-                return $this->modelLabel(
-                    $employee->department,
-                    'department'
-                );
+                return $this->modelLabel($employee->department);
             }
 
             if (
@@ -823,42 +1059,17 @@ class DeductionReportService
                 && $employee->department()->exists()
             ) {
                 return $this->modelLabel(
-                    $employee->department()->first(),
-                    'department'
+                    $employee->department()->first()
                 );
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Snapshot fallback
-        |--------------------------------------------------------------------------
-        */
         return $this->firstString([
-            data_get(
-                $metadata,
-                'department_name'
-            ),
-
-            data_get(
-                $metadata,
-                'department.name'
-            ),
-
-            data_get(
-                $metadata,
-                'department.title'
-            ),
-
-            data_get(
-                $metadata,
-                'department'
-            ),
-
-            $this->value(
-                $item,
-                ['department_name']
-            ),
+            data_get($metadata, 'department_name'),
+            data_get($metadata, 'department.name'),
+            data_get($metadata, 'department.title'),
+            data_get($metadata, 'department'),
+            $this->value($item, ['department_name']),
         ], '—');
     }
 
@@ -870,20 +1081,12 @@ class DeductionReportService
         $employee,
         array $metadata
     ): string {
-        /*
-        |--------------------------------------------------------------------------
-        | Direct relationship
-        |--------------------------------------------------------------------------
-        */
         if (
             method_exists($item, 'position')
             && $item->relationLoaded('position')
             && $item->position
         ) {
-            return $this->modelLabel(
-                $item->position,
-                'position'
-            );
+            return $this->modelLabel($item->position);
         }
 
         if (
@@ -891,26 +1094,17 @@ class DeductionReportService
             && $item->position()->exists()
         ) {
             return $this->modelLabel(
-                $item->position()->first(),
-                'position'
+                $item->position()->first()
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Employee relationship
-        |--------------------------------------------------------------------------
-        */
         if ($employee) {
             if (
                 method_exists($employee, 'position')
                 && $employee->relationLoaded('position')
                 && $employee->position
             ) {
-                return $this->modelLabel(
-                    $employee->position,
-                    'position'
-                );
+                return $this->modelLabel($employee->position);
             }
 
             if (
@@ -918,60 +1112,23 @@ class DeductionReportService
                 && $employee->position()->exists()
             ) {
                 return $this->modelLabel(
-                    $employee->position()->first(),
-                    'position'
+                    $employee->position()->first()
                 );
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Snapshot fallback
-        |--------------------------------------------------------------------------
-        */
         return $this->firstString([
-            data_get(
-                $metadata,
-                'position_name'
-            ),
-
-            data_get(
-                $metadata,
-                'position_title'
-            ),
-
-            data_get(
-                $metadata,
-                'position.title'
-            ),
-
-            data_get(
-                $metadata,
-                'position.position_name'
-            ),
-
-            data_get(
-                $metadata,
-                'position.job_title'
-            ),
-
-            data_get(
-                $metadata,
-                'position.code'
-            ),
-
-            data_get(
-                $metadata,
-                'position'
-            ),
-
-            $this->value(
-                $item,
-                [
-                    'position_name',
-                    'position_title',
-                ]
-            ),
+            data_get($metadata, 'position_name'),
+            data_get($metadata, 'position_title'),
+            data_get($metadata, 'position.title'),
+            data_get($metadata, 'position.position_name'),
+            data_get($metadata, 'position.job_title'),
+            data_get($metadata, 'position.code'),
+            data_get($metadata, 'position'),
+            $this->value($item, [
+                'position_name',
+                'position_title',
+            ]),
         ], '—');
     }
 
@@ -984,31 +1141,15 @@ class DeductionReportService
         array $metadata
     ): string {
         $snapshotName = $this->firstString([
-            data_get(
-                $metadata,
-                'employee_name'
-            ),
-
-            data_get(
-                $metadata,
-                'name'
-            ),
-
-            data_get(
-                $metadata,
-                'full_name'
-            ),
+            data_get($metadata, 'employee_name'),
+            data_get($metadata, 'name'),
+            data_get($metadata, 'full_name'),
         ]);
 
         if ($snapshotName !== '') {
             return $snapshotName;
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Employee Model
-        |--------------------------------------------------------------------------
-        */
         if ($employee) {
             $fullName = $this->firstString([
                 $employee->full_name ?? null,
@@ -1025,185 +1166,30 @@ class DeductionReportService
                 $employee->last_name ?? null,
             ]);
 
-            if (!empty($parts)) {
-                return implode(
-                    ' ',
-                    $parts
-                );
+            if ($parts) {
+                return implode(' ', $parts);
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Payroll Snapshot
-        |--------------------------------------------------------------------------
-        */
         $parts = array_filter([
-            $this->value(
-                $item,
-                ['first_name']
-            ),
-
-            $this->value(
-                $item,
-                ['middle_name']
-            ),
-
-            $this->value(
-                $item,
-                ['last_name']
-            ),
+            $this->value($item, ['first_name']),
+            $this->value($item, ['middle_name']),
+            $this->value($item, ['last_name']),
         ]);
 
-        if (!empty($parts)) {
-            return implode(
-                ' ',
-                $parts
-            );
-        }
-
-        return '—';
+        return $parts
+            ? implode(' ', $parts)
+            : '—';
     }
 
     /**
-     * Resolve HELB from available metadata.
-     *
-     * The current PayrollRunItem schema does not have a dedicated HELB
-     * column, so HELB is intentionally treated as optional.
-     */
-    protected function resolveHelb(
-        array $metadata
-    ): float {
-        $keys = [
-            'helb',
-            'helb_deduction',
-            'helb_repayment',
-            'helb_loan',
-            'helb_amount',
-        ];
-
-        foreach ($keys as $key) {
-            $value = data_get(
-                $metadata,
-                $key
-            );
-
-            $numeric = $this->extractNumericValue(
-                $value
-            );
-
-            if ($numeric !== null) {
-                return $numeric;
-            }
-
-            if (is_array($value)) {
-                $nested = $this->firstNumeric([
-                    data_get(
-                        $value,
-                        'amount'
-                    ),
-
-                    data_get(
-                        $value,
-                        'value'
-                    ),
-
-                    data_get(
-                        $value,
-                        'total'
-                    ),
-
-                    data_get(
-                        $value,
-                        'employee_amount'
-                    ),
-                ]);
-
-                if ($nested > 0) {
-                    return $nested;
-                }
-            }
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Nested deduction metadata
-        |--------------------------------------------------------------------------
-        */
-        foreach ([
-            'deductions',
-            'items',
-            'details',
-            'components',
-        ] as $containerKey) {
-            $collection = data_get(
-                $metadata,
-                $containerKey
-            );
-
-            if (!is_array($collection)) {
-                continue;
-            }
-
-            foreach (
-                $collection as $key => $deduction
-            ) {
-                $name = '';
-
-                if (is_array($deduction)) {
-                    $name = $this->firstString([
-                        $deduction['code'] ?? null,
-                        $deduction['slug'] ?? null,
-                        $deduction['name'] ?? null,
-                        $deduction['type'] ?? null,
-                        $deduction['component'] ?? null,
-                    ]);
-                }
-
-                $haystack = Str::lower(
-                    (string) $key . ' ' . $name
-                );
-
-                if (
-                    Str::contains(
-                        $haystack,
-                        'helb'
-                    )
-                ) {
-                    if (is_array($deduction)) {
-                        return $this->firstNumeric([
-                            $deduction['amount'] ?? null,
-                            $deduction['value'] ?? null,
-                            $deduction['total'] ?? null,
-                            $deduction['employee_amount'] ?? null,
-                        ]);
-                    }
-
-                    $numeric = $this->extractNumericValue(
-                        $deduction
-                    );
-
-                    if ($numeric !== null) {
-                        return $numeric;
-                    }
-                }
-            }
-        }
-
-        return 0.0;
-    }
-
-    /**
-     * Safely retrieve a numeric attribute from PayrollRunItem.
+     * Safely retrieve a numeric database attribute.
      */
     protected function numericAttribute(
         PayrollRunItem $item,
         string $attribute
     ): float {
-        if (!Schema::hasColumn(
-            'payroll_run_items',
-            $attribute
-        )) {
+        if (!Schema::hasColumn('payroll_run_items', $attribute)) {
             return 0.0;
         }
 
@@ -1213,17 +1199,13 @@ class DeductionReportService
     }
 
     /**
-     * Safely retrieve an attribute without accidentally triggering
-     * a relationship method.
+     * Safely retrieve a database attribute.
      */
     protected function safeAttribute(
         PayrollRunItem $item,
         string $attribute
     ) {
-        if (!Schema::hasColumn(
-            'payroll_run_items',
-            $attribute
-        )) {
+        if (!Schema::hasColumn('payroll_run_items', $attribute)) {
             return null;
         }
 
@@ -1233,9 +1215,8 @@ class DeductionReportService
     /**
      * Calculate report totals.
      */
-    protected function calculateTotals(
-        Collection $rows
-    ): array {
+    protected function calculateTotals(Collection $rows): array
+    {
         $employeeCount = $rows
             ->filter(function (array $row) {
                 return !empty($row['employee_id'])
@@ -1244,46 +1225,41 @@ class DeductionReportService
             })
             ->count();
 
-        $totalDeductions = $rows->sum(
-            'total_deductions'
-        );
+        $totalDeductions = $rows->sum('total_deductions');
+        $netSalary = $rows->sum('net_salary');
 
-        $netSalary = $rows->sum(
-            'net_salary'
-        );
+        $deductionsByComponent = [];
+
+        foreach ($rows as $row) {
+            foreach (($row['deduction_amounts'] ?? []) as $key => $amount) {
+                $deductionsByComponent[$key] =
+                    ($deductionsByComponent[$key] ?? 0)
+                    + (float) $amount;
+            }
+        }
+
+        foreach ($deductionsByComponent as &$amount) {
+            $amount = round($amount, 2);
+        }
+
+        unset($amount);
 
         return [
             'employee_count' => $employeeCount,
 
-            'paye' => round(
-                $rows->sum('paye'),
-                2
-            ),
-
-            'nssf' => round(
-                $rows->sum('nssf'),
-                2
-            ),
-
-            'shif' => round(
-                $rows->sum('shif'),
-                2
-            ),
+            'paye' => round($rows->sum('paye'), 2),
+            'nssf' => round($rows->sum('nssf'), 2),
+            'shif' => round($rows->sum('shif'), 2),
 
             'housing_levy' => round(
                 $rows->sum('housing_levy'),
                 2
             ),
 
-            'helb' => round(
-                $rows->sum('helb'),
-                2
-            ),
+            'helb' => round($rows->sum('helb'), 2),
+            'pension' => round($rows->sum('pension'), 2),
 
-            'pension' => round(
-                $rows->sum('pension'),
-                2
-            ),
+            'sacco' => round($rows->sum('sacco'), 2),
 
             'loan_deductions' => round(
                 $rows->sum('loan_deductions'),
@@ -1300,38 +1276,28 @@ class DeductionReportService
                 2
             ),
 
-            'total_deductions' => round(
-                $totalDeductions,
-                2
-            ),
+            'deductions_by_component' => $deductionsByComponent,
 
-            'net_salary' => round(
-                $netSalary,
-                2
-            ),
+            'total_deductions' => round($totalDeductions, 2),
+            'net_salary' => round($netSalary, 2),
+
+            'overtime' => round($rows->sum('overtime'), 2),
 
             'average_deductions' => $employeeCount > 0
-                ? round(
-                    $totalDeductions / $employeeCount,
-                    2
-                )
+                ? round($totalDeductions / $employeeCount, 2)
                 : 0.0,
 
             'average_net_salary' => $employeeCount > 0
-                ? round(
-                    $netSalary / $employeeCount,
-                    2
-                )
+                ? round($netSalary / $employeeCount, 2)
                 : 0.0,
         ];
     }
 
     /**
-     * Decode JSON/array snapshots safely.
+     * Decode JSON or array snapshots safely.
      */
-    protected function decodeSnapshot(
-        $value
-    ): array {
+    protected function decodeSnapshot($value): array
+    {
         if ($value instanceof Collection) {
             return $value->toArray();
         }
@@ -1344,14 +1310,8 @@ class DeductionReportService
             return (array) $value;
         }
 
-        if (
-            is_string($value)
-            && trim($value) !== ''
-        ) {
-            $decoded = json_decode(
-                $value,
-                true
-            );
+        if (is_string($value) && trim($value) !== '') {
+            $decoded = json_decode($value, true);
 
             return is_array($decoded)
                 ? $decoded
@@ -1371,11 +1331,10 @@ class DeductionReportService
         foreach ($values as $value) {
             if (
                 $value !== null
+                && is_scalar($value)
                 && trim((string) $value) !== ''
             ) {
-                return trim(
-                    (string) $value
-                );
+                return trim((string) $value);
             }
         }
 
@@ -1390,9 +1349,7 @@ class DeductionReportService
         float $default = 0.0
     ): float {
         foreach ($values as $value) {
-            $numeric = $this->extractNumericValue(
-                $value
-            );
+            $numeric = $this->extractNumericValue($value);
 
             if ($numeric !== null) {
                 return $numeric;
@@ -1403,11 +1360,10 @@ class DeductionReportService
     }
 
     /**
-     * Safely extract a numeric value.
+     * Extract a numeric value safely.
      */
-    protected function extractNumericValue(
-        $value
-    ): ?float {
+    protected function extractNumericValue($value): ?float
+    {
         if (
             $value === null
             || $value === ''
@@ -1418,10 +1374,7 @@ class DeductionReportService
         }
 
         if (is_numeric($value)) {
-            return round(
-                (float) $value,
-                2
-            );
+            return round((float) $value, 2);
         }
 
         if (is_string($value)) {
@@ -1437,10 +1390,7 @@ class DeductionReportService
             );
 
             if (is_numeric($clean)) {
-                return round(
-                    (float) $clean,
-                    2
-                );
+                return round((float) $clean, 2);
             }
         }
 
@@ -1450,10 +1400,8 @@ class DeductionReportService
     /**
      * Safely retrieve a model value.
      */
-    protected function value(
-        $model,
-        array $attributes
-    ) {
+    protected function value($model, array $attributes)
+    {
         foreach ($attributes as $attribute) {
             if (
                 is_object($model)
@@ -1469,26 +1417,20 @@ class DeductionReportService
     /**
      * Generate a readable model label.
      */
-    protected function modelLabel(
-        $model,
-        string $type = ''
-    ): string {
+    protected function modelLabel($model): string
+    {
         if (!$model) {
             return '—';
         }
 
-        $values = [
+        $label = $this->firstString([
             $model->name ?? null,
             $model->title ?? null,
             $model->department_name ?? null,
             $model->position_name ?? null,
             $model->job_title ?? null,
             $model->code ?? null,
-        ];
-
-        $label = $this->firstString(
-            $values
-        );
+        ]);
 
         return $label !== ''
             ? $label
@@ -1502,13 +1444,10 @@ class DeductionReportService
     {
         return [
             'period' => null,
-
             'payroll_run' => null,
-
             'rows' => collect(),
-
             'totals' => $this->emptyTotals(),
-
+            'deduction_columns' => [],
             'filters' => [],
         ];
     }
@@ -1520,31 +1459,21 @@ class DeductionReportService
     {
         return [
             'employee_count' => 0,
-
             'paye' => 0.0,
-
             'nssf' => 0.0,
-
             'shif' => 0.0,
-
             'housing_levy' => 0.0,
-
             'helb' => 0.0,
-
             'pension' => 0.0,
-
+            'sacco' => 0.0,
             'loan_deductions' => 0.0,
-
             'advance_deductions' => 0.0,
-
             'other_deductions' => 0.0,
-
+            'deductions_by_component' => [],
             'total_deductions' => 0.0,
-
             'net_salary' => 0.0,
-
+            'overtime' => 0.0,
             'average_deductions' => 0.0,
-
             'average_net_salary' => 0.0,
         ];
     }

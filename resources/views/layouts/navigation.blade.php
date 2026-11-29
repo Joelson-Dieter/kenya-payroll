@@ -62,11 +62,9 @@
             <div class="kp-nav-heading"><span>Administration</span></div>
 
             @if(Route::has('companies.index'))
-                <a
-                    href="{{ route('companies.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('companies.*') ? 'active' : '' }}"
-                    data-tooltip="Company"
-                >
+                <a href="{{ route('companies.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('companies.*') ? 'active' : '' }}"
+                   data-tooltip="Company">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h3a1 1 0 0 1 1 1v11M8 7h4M8 11h4M8 15h4M8 19h4"></path>
@@ -77,11 +75,9 @@
             @endif
 
             @if(Route::has('users.index'))
-                <a
-                    href="{{ route('users.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('users.*') ? 'active' : '' }}"
-                    data-tooltip="Users & Roles"
-                >
+                <a href="{{ route('users.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('users.*') ? 'active' : '' }}"
+                   data-tooltip="Users & Roles">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
@@ -94,11 +90,9 @@
             @endif
 
             @if(Route::has('departments.index'))
-                <a
-                    href="{{ route('departments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('departments.*') ? 'active' : '' }}"
-                    data-tooltip="Departments"
-                >
+                <a href="{{ route('departments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('departments.*') ? 'active' : '' }}"
+                   data-tooltip="Departments">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2"></path>
@@ -109,11 +103,9 @@
             @endif
 
             @if(Route::has('positions.index'))
-                <a
-                    href="{{ route('positions.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('positions.*') ? 'active' : '' }}"
-                    data-tooltip="Positions"
-                >
+                <a href="{{ route('positions.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('positions.*') ? 'active' : '' }}"
+                   data-tooltip="Positions">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -124,12 +116,42 @@
                 </a>
             @endif
 
+            {{-- ASSET MANAGEMENT --}}
+            @if(Route::has('assets.index'))
+                <a href="{{ route('assets.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('assets.*') ? 'active' : '' }}"
+                   data-tooltip="Asset Management"
+                   aria-current="{{ request()->routeIs('assets.*') ? 'page' : 'false' }}">
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <path d="M3 7h18v13H3zM7 7V4h10v3M7 12h4M7 16h10"></path>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">Asset Management</span>
+                </a>
+            @endif
+
+            {{-- ASSET CATEGORIES --}}
+            @if(Route::has('asset-categories.index'))
+                <a href="{{ route('asset-categories.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('asset-categories.*') ? 'active' : '' }}"
+                   data-tooltip="Asset Categories"
+                   aria-current="{{ request()->routeIs('asset-categories.*') ? 'page' : 'false' }}">
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <path d="M4 4h7l9 9-7 7-9-9V4Z"></path>
+                            <circle cx="8" cy="8" r="1.5"></circle>
+                            <path d="M14 7h5M16.5 4.5v5"></path>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">Asset Categories</span>
+                </a>
+            @endif
+
             @if(Route::has('settings.index'))
-                <a
-                    href="{{ route('settings.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('settings.*') ? 'active' : '' }}"
-                    data-tooltip="Settings"
-                >
+                <a href="{{ route('settings.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('settings.*') ? 'active' : '' }}"
+                   data-tooltip="Settings">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <circle cx="12" cy="12" r="3"></circle>
@@ -146,11 +168,9 @@
             <div class="kp-nav-heading"><span>HR</span></div>
 
             @if(Route::has('employees.index'))
-                <a
-                    href="{{ route('employees.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('employees.*') ? 'active' : '' }}"
-                    data-tooltip="Employees"
-                >
+                <a href="{{ route('employees.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('employees.*') ? 'active' : '' }}"
+                   data-tooltip="Employees">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <circle cx="9" cy="7" r="4"></circle>
@@ -163,14 +183,11 @@
                 </a>
             @endif
 
-            {{-- EMPLOYEE ASSIGNMENTS --}}
             @if(Route::has('employee-assignments.index'))
-                <a
-                    href="{{ route('employee-assignments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('employee-assignments.*') ? 'active' : '' }}"
-                    data-tooltip="Employee Assignments"
-                    aria-current="{{ request()->routeIs('employee-assignments.*') ? 'page' : 'false' }}"
-                >
+                <a href="{{ route('employee-assignments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('employee-assignments.*') ? 'active' : '' }}"
+                   data-tooltip="Employee Assignments"
+                   aria-current="{{ request()->routeIs('employee-assignments.*') ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -183,14 +200,11 @@
                 </a>
             @endif
 
-            {{-- EMPLOYEE PAYROLL ADJUSTMENTS --}}
             @if(Route::has('employee-payroll-adjustments.index'))
-                <a
-                    href="{{ route('employee-payroll-adjustments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('employee-payroll-adjustments.*') ? 'active' : '' }}"
-                    data-tooltip="Employee Payroll Adjustments"
-                    aria-current="{{ request()->routeIs('employee-payroll-adjustments.*') ? 'page' : 'false' }}"
-                >
+                <a href="{{ route('employee-payroll-adjustments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('employee-payroll-adjustments.*') ? 'active' : '' }}"
+                   data-tooltip="Employee Payroll Adjustments"
+                   aria-current="{{ request()->routeIs('employee-payroll-adjustments.*') ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -202,14 +216,11 @@
                 </a>
             @endif
 
-            {{-- EMPLOYEE PENSION ENROLLMENT --}}
             @if(Route::has('employee-pension-enrollments.index'))
-                <a
-                    href="{{ route('employee-pension-enrollments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('employee-pension-enrollments.*') ? 'active' : '' }}"
-                    data-tooltip="Employee Pension Enrollment"
-                    aria-current="{{ request()->routeIs('employee-pension-enrollments.*') ? 'page' : 'false' }}"
-                >
+                <a href="{{ route('employee-pension-enrollments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('employee-pension-enrollments.*') ? 'active' : '' }}"
+                   data-tooltip="Employee Pension Enrollment"
+                   aria-current="{{ request()->routeIs('employee-pension-enrollments.*') ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 20h16M6 20V9M10 20V9M14 20V9M18 20V9M3 9h18L12 4 3 9Z"></path>
@@ -221,14 +232,11 @@
                 </a>
             @endif
 
-            {{-- EMPLOYEE SALARY STRUCTURE --}}
             @if(Route::has('employee-salary-structures.index'))
-                <a
-                    href="{{ route('employee-salary-structures.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('employee-salary-structures.*') ? 'active' : '' }}"
-                    data-tooltip="Employee Salary Structure"
-                    aria-current="{{ request()->routeIs('employee-salary-structures.*') ? 'page' : 'false' }}"
-                >
+                <a href="{{ route('employee-salary-structures.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('employee-salary-structures.*') ? 'active' : '' }}"
+                   data-tooltip="Employee Salary Structure"
+                   aria-current="{{ request()->routeIs('employee-salary-structures.*') ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -240,13 +248,10 @@
                 </a>
             @endif
 
-            {{-- LEAVE MANAGEMENT --}}
             @if(Route::has('leave.applications.index'))
-                <a
-                    href="{{ route('leave.applications.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('leave.applications.*') ? 'active' : '' }}"
-                    data-tooltip="Leave Applications"
-                >
+                <a href="{{ route('leave.applications.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('leave.applications.*') ? 'active' : '' }}"
+                   data-tooltip="Leave Applications">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="5" width="18" height="16" rx="2"></rect>
@@ -259,11 +264,9 @@
             @endif
 
             @if(Route::has('leave.types.index'))
-                <a
-                    href="{{ route('leave.types.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('leave.types.*') ? 'active' : '' }}"
-                    data-tooltip="Leave Types"
-                >
+                <a href="{{ route('leave.types.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('leave.types.*') ? 'active' : '' }}"
+                   data-tooltip="Leave Types">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M6 3h9l4 4v14H6z"></path>
@@ -275,11 +278,9 @@
             @endif
 
             @if(Route::has('leave.entitlements.index'))
-                <a
-                    href="{{ route('leave.entitlements.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('leave.entitlements.*') ? 'active' : '' }}"
-                    data-tooltip="Leave Entitlements"
-                >
+                <a href="{{ route('leave.entitlements.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('leave.entitlements.*') ? 'active' : '' }}"
+                   data-tooltip="Leave Entitlements">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <circle cx="12" cy="12" r="9"></circle>
@@ -291,11 +292,9 @@
             @endif
 
             @if(Route::has('salary-structures.index'))
-                <a
-                    href="{{ route('salary-structures.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('salary-structures.*') ? 'active' : '' }}"
-                    data-tooltip="Salary Structures"
-                >
+                <a href="{{ route('salary-structures.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('salary-structures.*') ? 'active' : '' }}"
+                   data-tooltip="Salary Structures">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="5" width="18" height="14" rx="2"></rect>
@@ -307,11 +306,9 @@
             @endif
 
             @if(Route::has('salary-components.index'))
-                <a
-                    href="{{ route('salary-components.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('salary-components.*') ? 'active' : '' }}"
-                    data-tooltip="Allowances & Benefits"
-                >
+                <a href="{{ route('salary-components.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('salary-components.*') ? 'active' : '' }}"
+                   data-tooltip="Allowances & Benefits">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M12 3v18M17 7.5c0-1.7-2.2-3-5-3S7 5.8 7 7.5s2.2 3 5 3 5 1.3 5 3-2.2 3-5 3-5-1.3-5-3"></path>
@@ -322,11 +319,9 @@
             @endif
 
             @if(Route::has('payroll-adjustments.index'))
-                <a
-                    href="{{ route('payroll-adjustments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payroll-adjustments.*') ? 'active' : '' }}"
-                    data-tooltip="Payroll Adjustments"
-                >
+                <a href="{{ route('payroll-adjustments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payroll-adjustments.*') ? 'active' : '' }}"
+                   data-tooltip="Payroll Adjustments">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -342,14 +337,11 @@
         <div class="kp-nav-group">
             <div class="kp-nav-heading"><span>Payroll</span></div>
 
-            {{-- SALARY CALCULATOR --}}
             @if(Route::has('salary-calculator.index'))
-                <a
-                    href="{{ route('salary-calculator.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('salary-calculator.*') ? 'active' : '' }}"
-                    data-tooltip="Salary Calculator"
-                    aria-current="{{ request()->routeIs('salary-calculator.*') ? 'page' : 'false' }}"
-                >
+                <a href="{{ route('salary-calculator.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('salary-calculator.*') ? 'active' : '' }}"
+                   data-tooltip="Salary Calculator"
+                   aria-current="{{ request()->routeIs('salary-calculator.*') ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="5" y="2" width="14" height="20" rx="2"></rect>
@@ -362,11 +354,9 @@
             @endif
 
             @if(Route::has('payroll-periods.index'))
-                <a
-                    href="{{ route('payroll-periods.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payroll-periods.*') ? 'active' : '' }}"
-                    data-tooltip="Payroll Periods"
-                >
+                <a href="{{ route('payroll-periods.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payroll-periods.*') ? 'active' : '' }}"
+                   data-tooltip="Payroll Periods">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="17" rx="2"></rect>
@@ -378,11 +368,9 @@
             @endif
 
             @if(Route::has('payroll-runs.index'))
-                <a
-                    href="{{ route('payroll-runs.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payroll-runs.*') ? 'active' : '' }}"
-                    data-tooltip="Process Payroll"
-                >
+                <a href="{{ route('payroll-runs.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payroll-runs.*') ? 'active' : '' }}"
+                   data-tooltip="Process Payroll">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 5h16M4 9h16M4 13h10M4 17h7"></path>
@@ -394,11 +382,9 @@
             @endif
 
             @if(Route::has('payroll-approvals.index'))
-                <a
-                    href="{{ route('payroll-approvals.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payroll-approvals.*') ? 'active' : '' }}"
-                    data-tooltip="Payroll Approval"
-                >
+                <a href="{{ route('payroll-approvals.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payroll-approvals.*') ? 'active' : '' }}"
+                   data-tooltip="Payroll Approval">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="4" y="3" width="16" height="18" rx="2"></rect>
@@ -410,11 +396,9 @@
             @endif
 
             @if(Route::has('payroll-history.index'))
-                <a
-                    href="{{ route('payroll-history.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payroll-history.*') ? 'active' : '' }}"
-                    data-tooltip="Payroll History"
-                >
+                <a href="{{ route('payroll-history.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payroll-history.*') ? 'active' : '' }}"
+                   data-tooltip="Payroll History">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M3 12a9 9 0 1 0 3-6.7"></path>
@@ -426,11 +410,9 @@
             @endif
 
             @if(Route::has('payslips.index'))
-                <a
-                    href="{{ route('payslips.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payslips.*') ? 'active' : '' }}"
-                    data-tooltip="Payslips"
-                >
+                <a href="{{ route('payslips.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payslips.*') ? 'active' : '' }}"
+                   data-tooltip="Payslips">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M6 3h9l4 4v14H6z"></path>
@@ -442,11 +424,9 @@
             @endif
 
             @if(Route::has('payslips.payslip-emails.index'))
-                <a
-                    href="{{ route('payslips.payslip-emails.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('payslips.payslip-emails.*') ? 'active' : '' }}"
-                    data-tooltip="Email Payslips"
-                >
+                <a href="{{ route('payslips.payslip-emails.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('payslips.payslip-emails.*') ? 'active' : '' }}"
+                   data-tooltip="Email Payslips">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="5" width="18" height="14" rx="2"></rect>
@@ -458,11 +438,9 @@
             @endif
 
             @if(Route::has('mpesa-payments.index'))
-                <a
-                    href="{{ route('mpesa-payments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('mpesa-payments.*') ? 'active' : '' }}"
-                    data-tooltip="M-Pesa Payments"
-                >
+                <a href="{{ route('mpesa-payments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('mpesa-payments.*') ? 'active' : '' }}"
+                   data-tooltip="M-Pesa Payments">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="5" width="18" height="14" rx="2"></rect>
@@ -480,11 +458,9 @@
             <div class="kp-nav-heading"><span>Statutory</span></div>
 
             @if(Route::has('paye-tax-bands.index'))
-                <a
-                    href="{{ route('paye-tax-bands.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('paye-tax-bands.*') ? 'active' : '' }}"
-                    data-tooltip="PAYE"
-                >
+                <a href="{{ route('paye-tax-bands.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('paye-tax-bands.*') ? 'active' : '' }}"
+                   data-tooltip="PAYE">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"></path>
@@ -495,11 +471,9 @@
             @endif
 
             @if(Route::has('nssf-rates.index'))
-                <a
-                    href="{{ route('nssf-rates.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('nssf-rates.*') ? 'active' : '' }}"
-                    data-tooltip="NSSF"
-                >
+                <a href="{{ route('nssf-rates.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('nssf-rates.*') ? 'active' : '' }}"
+                   data-tooltip="NSSF">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M12 3l8 4v5c0 4.5-3.4 7.8-8 9-4.6-1.2-8-4.5-8-9V7z"></path>
@@ -511,11 +485,9 @@
             @endif
 
             @if(Route::has('shif.index'))
-                <a
-                    href="{{ route('shif.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('shif.*') ? 'active' : '' }}"
-                    data-tooltip="SHA / SHIF"
-                >
+                <a href="{{ route('shif.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('shif.*') ? 'active' : '' }}"
+                   data-tooltip="SHA / SHIF">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M12 21s8-4.4 8-10V5l-8-3-8 3v6c0 5.6 8 10 8 10Z"></path>
@@ -527,11 +499,9 @@
             @endif
 
             @if(Route::has('housing-levies.index'))
-                <a
-                    href="{{ route('housing-levies.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('housing-levies.*') ? 'active' : '' }}"
-                    data-tooltip="Housing Levy"
-                >
+                <a href="{{ route('housing-levies.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('housing-levies.*') ? 'active' : '' }}"
+                   data-tooltip="Housing Levy">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M3 11l9-7 9 7M5 10v10h14V10M9 20v-6h6v6"></path>
@@ -542,11 +512,9 @@
             @endif
 
             @if(Route::has('nita-rates.index'))
-                <a
-                    href="{{ route('nita-rates.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('nita-rates.*') ? 'active' : '' }}"
-                    data-tooltip="NITA"
-                >
+                <a href="{{ route('nita-rates.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('nita-rates.*') ? 'active' : '' }}"
+                   data-tooltip="NITA">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <circle cx="12" cy="12" r="9"></circle>
@@ -558,11 +526,9 @@
             @endif
 
             @if(Route::has('pension-schemes.index'))
-                <a
-                    href="{{ route('pension-schemes.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('pension-schemes.*') ? 'active' : '' }}"
-                    data-tooltip="Pension"
-                >
+                <a href="{{ route('pension-schemes.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('pension-schemes.*') ? 'active' : '' }}"
+                   data-tooltip="Pension">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 20h16M6 20V9M10 20V9M14 20V9M18 20V9M3 9h18L12 4z"></path>
@@ -573,11 +539,9 @@
             @endif
 
             @if(Route::has('helb-deductions.index'))
-                <a
-                    href="{{ route('helb-deductions.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('helb-deductions.*') ? 'active' : '' }}"
-                    data-tooltip="HELB"
-                >
+                <a href="{{ route('helb-deductions.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('helb-deductions.*') ? 'active' : '' }}"
+                   data-tooltip="HELB">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 18h18"></path>
@@ -587,12 +551,12 @@
                 </a>
             @endif
 
+            {{-- STATUTORY RETURNS --}}
             @if(Route::has('statutory-returns.index'))
-                <a
-                    href="{{ route('statutory-returns.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('statutory-returns.*') ? 'active' : '' }}"
-                    data-tooltip="Statutory Returns"
-                >
+                <a href="{{ route('statutory-returns.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('statutory-returns.index', 'statutory-returns.show', 'statutory-returns.create', 'statutory-returns.edit', 'statutory-returns.update', 'statutory-returns.store') && request('return_type') !== 'paye' ? 'active' : '' }}"
+                   data-tooltip="Statutory Returns"
+                   aria-current="{{ request()->routeIs('statutory-returns.index', 'statutory-returns.show', 'statutory-returns.create', 'statutory-returns.edit') && request('return_type') !== 'paye' ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h3"></path>
@@ -602,6 +566,24 @@
                     <span class="kp-nav-label">Statutory Returns</span>
                 </a>
             @endif
+
+            {{-- P10 REVIEW --}}
+            @if(Route::has('statutory-returns.p10-review.latest'))
+                <a href="{{ route('statutory-returns.p10-review.latest') }}"
+                   class="kp-nav-item {{ request()->routeIs('statutory-returns.p10-review*', 'statutory-returns.p10-employee.*', 'statutory-returns.p10-export-csv') ? 'active' : '' }}"
+                   data-tooltip="P10 Review"
+                   aria-current="{{ request()->routeIs('statutory-returns.p10-review*', 'statutory-returns.p10-employee.*', 'statutory-returns.p10-export-csv') ? 'page' : 'false' }}">
+                    <span class="kp-nav-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <path d="M6 3h12v18H6z"></path>
+                            <path d="M9 7h6M9 11h6M9 15h3"></path>
+                            <circle cx="17" cy="17" r="3"></circle>
+                            <path d="m19.2 19.2 2 2"></path>
+                        </svg>
+                    </span>
+                    <span class="kp-nav-label">P10 Review</span>
+                </a>
+            @endif
         </div>
 
         {{-- REPORTS --}}
@@ -609,11 +591,9 @@
             <div class="kp-nav-heading"><span>Reports</span></div>
 
             @if(Route::has('reports.payroll-register.index'))
-                <a
-                    href="{{ route('reports.payroll-register.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.payroll-register.*') ? 'active' : '' }}"
-                    data-tooltip="Payroll Register"
-                >
+                <a href="{{ route('reports.payroll-register.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.payroll-register.*') ? 'active' : '' }}"
+                   data-tooltip="Payroll Register">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"></path>
@@ -622,37 +602,27 @@
                     <span class="kp-nav-label">Payroll Register</span>
                 </a>
             @endif
-            {{-- P9A TAX FORM --}}
+
             @if(Route::has('reports.p9a.index'))
-                <a
-                    href="{{ route('reports.p9a.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.p9a.*') ? 'active' : '' }}"
-                    data-tooltip="P9A Tax Form"
-                    aria-current="{{ request()->routeIs('reports.p9a.*') ? 'page' : 'false' }}"
-                >
+                <a href="{{ route('reports.p9a.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.p9a.*') ? 'active' : '' }}"
+                   data-tooltip="P9A Tax Form"
+                   aria-current="{{ request()->routeIs('reports.p9a.*') ? 'page' : 'false' }}">
                     <span class="kp-nav-icon">
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            aria-hidden="true"
-                        >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M6 3h9l4 4v14H6z"></path>
                             <path d="M14 3v5h5"></path>
                             <path d="M9 12h6M9 15h6M9 18h4"></path>
                         </svg>
                     </span>
-
                     <span class="kp-nav-label">P9A Tax Form</span>
                 </a>
             @endif
 
             @if(Route::has('reports.salary.index'))
-                <a
-                    href="{{ route('reports.salary.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.salary.*') ? 'active' : '' }}"
-                    data-tooltip="Salary Report"
-                >
+                <a href="{{ route('reports.salary.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.salary.*') ? 'active' : '' }}"
+                   data-tooltip="Salary Report">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 19V5M4 19h17M8 16v-4M12 16V8M16 16v-6M20 16V4"></path>
@@ -663,11 +633,9 @@
             @endif
 
             @if(Route::has('reports.deductions.index'))
-                <a
-                    href="{{ route('reports.deductions.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.deductions.*') ? 'active' : '' }}"
-                    data-tooltip="Deduction Report"
-                >
+                <a href="{{ route('reports.deductions.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.deductions.*') ? 'active' : '' }}"
+                   data-tooltip="Deduction Report">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"></path>
@@ -678,11 +646,9 @@
             @endif
 
             @if(Route::has('reports.employer-cost.index'))
-                <a
-                    href="{{ route('reports.employer-cost.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.employer-cost.*') ? 'active' : '' }}"
-                    data-tooltip="Employer Cost Report"
-                >
+                <a href="{{ route('reports.employer-cost.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.employer-cost.*') ? 'active' : '' }}"
+                   data-tooltip="Employer Cost Report">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M3 20h18M5 20V9M9 20V5M13 20v-8M17 20V3"></path>
@@ -693,11 +659,9 @@
             @endif
 
             @if(Route::has('reports.employee-payroll.index'))
-                <a
-                    href="{{ route('reports.employee-payroll.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.employee-payroll.*') ? 'active' : '' }}"
-                    data-tooltip="Employee Payroll Report"
-                >
+                <a href="{{ route('reports.employee-payroll.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.employee-payroll.*') ? 'active' : '' }}"
+                   data-tooltip="Employee Payroll Report">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <circle cx="9" cy="7" r="4"></circle>
@@ -709,11 +673,9 @@
             @endif
 
             @if(Route::has('reports.statutory.index'))
-                <a
-                    href="{{ route('reports.statutory.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.statutory.*') ? 'active' : '' }}"
-                    data-tooltip="Statutory Reports"
-                >
+                <a href="{{ route('reports.statutory.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.statutory.*') ? 'active' : '' }}"
+                   data-tooltip="Statutory Reports">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h4"></path>
@@ -724,11 +686,9 @@
             @endif
 
             @if(Route::has('reports.payroll-history.index'))
-                <a
-                    href="{{ route('reports.payroll-history.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.payroll-history.*') ? 'active' : '' }}"
-                    data-tooltip="Payroll History Report"
-                >
+                <a href="{{ route('reports.payroll-history.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.payroll-history.*') ? 'active' : '' }}"
+                   data-tooltip="Payroll History Report">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <circle cx="12" cy="12" r="9"></circle>
@@ -740,11 +700,9 @@
             @endif
 
             @if(Route::has('reports.mpesa-payments.index'))
-                <a
-                    href="{{ route('reports.mpesa-payments.index') }}"
-                    class="kp-nav-item {{ request()->routeIs('reports.mpesa-payments.*') ? 'active' : '' }}"
-                    data-tooltip="M-Pesa Payments Report"
-                >
+                <a href="{{ route('reports.mpesa-payments.index') }}"
+                   class="kp-nav-item {{ request()->routeIs('reports.mpesa-payments.*') ? 'active' : '' }}"
+                   data-tooltip="M-Pesa Payments Report">
                     <span class="kp-nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <rect x="3" y="5" width="18" height="14" rx="2"></rect>
@@ -772,11 +730,9 @@
         </div>
 
         @if(Route::has('profile.edit'))
-            <a
-                href="{{ route('profile.edit') }}"
-                class="kp-profile-link {{ request()->routeIs('profile.*') ? 'active' : '' }}"
-                data-tooltip="Profile"
-            >
+            <a href="{{ route('profile.edit') }}"
+               class="kp-profile-link {{ request()->routeIs('profile.*') ? 'active' : '' }}"
+               data-tooltip="Profile">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                     <circle cx="12" cy="8" r="4"></circle>
                     <path d="M4 21a8 8 0 0 1 16 0"></path>
@@ -789,11 +745,9 @@
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
 
-                <button
-                    type="submit"
-                    class="kp-profile-link kp-logout-button"
-                    data-tooltip="Logout"
-                >
+                <button type="submit"
+                        class="kp-profile-link kp-logout-button"
+                        data-tooltip="Logout">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-6"></path>
                     </svg>
@@ -1313,7 +1267,6 @@
             return;
         }
 
-        // Restore the saved desktop sidebar state.
         try {
             const savedState = localStorage.getItem(storageKey);
 
@@ -1324,7 +1277,6 @@
             // Continue normally if localStorage is unavailable.
         }
 
-        // Toggle the sidebar on desktop and mobile.
         toggle.addEventListener('click', function () {
             if (window.innerWidth <= 900) {
                 body.classList.toggle('kp-mobile-sidebar-open');
@@ -1343,7 +1295,6 @@
             }
         });
 
-        // Close the mobile sidebar after selecting a navigation link.
         sidebar.querySelectorAll('a').forEach(function (link) {
             link.addEventListener('click', function () {
                 if (window.innerWidth <= 900) {
@@ -1352,7 +1303,6 @@
             });
         });
 
-        // Reset the mobile overlay state when returning to desktop.
         window.addEventListener('resize', function () {
             if (window.innerWidth > 900) {
                 body.classList.remove('kp-mobile-sidebar-open');

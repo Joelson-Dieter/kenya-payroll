@@ -15,26 +15,48 @@ class UpdateEmployeeRequest extends FormRequest
     {
         $employee = $this->route('employee');
 
-        return $employee instanceof Employee
-            ? $employee
-            : Employee::find($employee);
+        if ($employee instanceof Employee) {
+            return $employee;
+        }
+
+        $companyId = $this->user()?->company_id;
+
+        if (! $companyId || ! is_numeric($employee)) {
+            return null;
+        }
+
+        return Employee::query()
+            ->where('company_id', $companyId)
+            ->find($employee);
     }
 
     /**
-     * Determine if the user is authorized to make this request.
+     * Determine whether the user may update this employee.
      */
     public function authorize(): bool
     {
-        return true;
+        $companyId = $this->user()?->company_id;
+
+        if (! $companyId) {
+            return false;
+        }
+
+        $employee = $this->employee();
+
+        return $employee !== null
+            && (int) $employee->company_id === (int) $companyId;
     }
 
     /**
-     * Get the validation rules that apply to the request.
+     * Get the validation rules.
      */
     public function rules(): array
     {
         $employee = $this->employee();
-        $employeeId = $employee?->id;
+
+        abort_if($employee === null, 404);
+
+        $employeeId = $employee->id;
 
         return [
             /*
@@ -81,11 +103,7 @@ class UpdateEmployeeRequest extends FormRequest
 
             'gender' => [
                 'nullable',
-                Rule::in([
-                    'male',
-                    'female',
-                    'other',
-                ]),
+                Rule::in(['male', 'female', 'other']),
             ],
 
             'date_of_birth' => [
@@ -312,11 +330,7 @@ class UpdateEmployeeRequest extends FormRequest
             */
             'payment_method' => [
                 'required',
-                Rule::in([
-                    'bank',
-                    'mpesa',
-                    'cash',
-                ]),
+                Rule::in(['bank', 'mpesa', 'cash']),
             ],
 
             'bank_name' => [
@@ -420,7 +434,7 @@ class UpdateEmployeeRequest extends FormRequest
     }
 
     /**
-     * Prepare input before validation.
+     * Normalize submitted values before validation.
      */
     protected function prepareForValidation(): void
     {

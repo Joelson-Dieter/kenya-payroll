@@ -44,32 +44,79 @@ class PayrollRunItem extends Model
     protected function casts(): array
     {
         return [
+            /*
+             * Attendance.
+             */
+            'days_in_period' => 'integer',
+            'days_worked' => 'integer',
+            'days_absent' => 'integer',
+
+            /*
+             * Earnings.
+             */
             'basic_salary' => 'decimal:2',
+            'housing_allowance' => 'decimal:2',
+            'transport_allowance' => 'decimal:2',
+            'other_allowances' => 'decimal:2',
+            'overtime_pay' => 'decimal:2',
+            'bonus' => 'decimal:2',
+            'commission' => 'decimal:2',
             'gross_pay' => 'decimal:2',
             'taxable_pay' => 'decimal:2',
+            'non_taxable_pay' => 'decimal:2',
 
+            /*
+             * Employee statutory deductions.
+             */
             'paye' => 'decimal:2',
             'personal_relief' => 'decimal:2',
+            'insurance_relief' => 'decimal:2',
+            'other_reliefs' => 'decimal:2',
 
             'nssf' => 'decimal:2',
             'shif' => 'decimal:2',
             'housing_levy' => 'decimal:2',
 
+            /*
+             * Other employee deductions.
+             */
             'pension_deductions' => 'decimal:2',
             'loan_deductions' => 'decimal:2',
             'advance_deductions' => 'decimal:2',
             'other_deductions' => 'decimal:2',
-            'deductions' => 'array',
+            'unpaid_leave_deduction' => 'decimal:2',
 
+            /*
+             * Detailed deduction lines.
+             *
+             * deductions is retained for compatibility with existing
+             * payroll records and older payslip implementations.
+             *
+             * deductions_snapshot stores the detailed payroll deduction
+             * breakdown used by the newer payroll snapshot structure.
+             */
+            'deductions' => 'array',
+            'deductions_snapshot' => 'array',
+
+            /*
+             * Payroll totals.
+             */
             'total_deductions' => 'decimal:2',
             'net_pay' => 'decimal:2',
 
+            /*
+             * Employer contributions.
+             */
             'employer_nssf' => 'decimal:2',
             'employer_housing_levy' => 'decimal:2',
+            'employer_pension' => 'decimal:2',
+            'other_employer_contributions' => 'decimal:2',
             'total_employer_contributions' => 'decimal:2',
-
             'total_employment_cost' => 'decimal:2',
 
+            /*
+             * Payroll status.
+             */
             'is_payable' => 'boolean',
         ];
     }
@@ -111,10 +158,6 @@ class PayrollRunItem extends Model
     |--------------------------------------------------------------------------
     | Historical Statuses
     |--------------------------------------------------------------------------
-    |
-    | Used when displaying payroll history. These are the employee-item
-    | statuses that belong to completed/historical payroll processing.
-    |
     */
 
     public static function historicalStatuses(): array
@@ -161,7 +204,8 @@ class PayrollRunItem extends Model
 
     public function isPayable(): bool
     {
-        return (bool) $this->is_payable && !$this->isExcluded();
+        return (bool) $this->is_payable
+            && !$this->isExcluded();
     }
 
     /*
@@ -172,27 +216,42 @@ class PayrollRunItem extends Model
 
     public function scopeCalculated(Builder $query): Builder
     {
-        return $query->where('status', self::STATUS_CALCULATED);
+        return $query->where(
+            'status',
+            self::STATUS_CALCULATED
+        );
     }
 
     public function scopeReviewed(Builder $query): Builder
     {
-        return $query->where('status', self::STATUS_REVIEWED);
+        return $query->where(
+            'status',
+            self::STATUS_REVIEWED
+        );
     }
 
     public function scopeApproved(Builder $query): Builder
     {
-        return $query->where('status', self::STATUS_APPROVED);
+        return $query->where(
+            'status',
+            self::STATUS_APPROVED
+        );
     }
 
     public function scopePosted(Builder $query): Builder
     {
-        return $query->where('status', self::STATUS_POSTED);
+        return $query->where(
+            'status',
+            self::STATUS_POSTED
+        );
     }
 
     public function scopeExcluded(Builder $query): Builder
     {
-        return $query->where('status', self::STATUS_EXCLUDED);
+        return $query->where(
+            'status',
+            self::STATUS_EXCLUDED
+        );
     }
 
     public function scopePayable(Builder $query): Builder
