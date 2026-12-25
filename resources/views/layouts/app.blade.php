@@ -13,7 +13,7 @@
 
     <title>{{ $currentPageTitle }} | {{ $appName }}</title>
 
-    {{-- Restore sidebar state before the page is painted. --}}
+    {{-- Restore the sidebar state before the page is painted. --}}
     <script>
         (function () {
             try {
@@ -102,7 +102,10 @@
             -moz-osx-font-smoothing: grayscale;
         }
 
-        [x-cloak],
+        [x-cloak] {
+            display: none !important;
+        }
+
         [hidden] {
             display: none !important;
         }
@@ -119,18 +122,7 @@
             -webkit-tap-highlight-color: transparent;
         }
 
-        /*
-         * Global image protection.
-         * Prevent images from exceeding the available screen space.
-         */
-        img {
-            display: block;
-            max-width: 100%;
-            max-height: 70vh;
-            height: auto;
-            object-fit: contain;
-        }
-
+        img,
         svg {
             max-width: 100%;
         }
@@ -160,6 +152,10 @@
                 width var(--kp-transition);
         }
 
+        /*
+         * Support the restored state on the HTML element as well as
+         * the body class used by the sidebar navigation.
+         */
         html.kp-sidebar-collapsed .kp-main,
         body.kp-sidebar-collapsed .kp-main {
             width: calc(100% - var(--kp-sidebar-collapsed));
@@ -568,7 +564,7 @@
 
         /*
          * Respect users who prefer reduced motion.
-         * Navigation does not depend on entrance animations.
+         * Navigation does not depend on any entrance animation.
          */
         @media (prefers-reduced-motion: reduce) {
             *,
@@ -584,7 +580,7 @@
 </head>
 
 <body>
-    {{-- Apply stored sidebar state before rendering navigation. --}}
+    {{-- Apply the stored sidebar state before rendering navigation. --}}
     <script>
         (function () {
             try {
@@ -838,7 +834,7 @@
                 }
             });
 
-            // Live 24-hour clock.
+            // Live 24-hour clock using the browser's local time.
             const clock = document.getElementById('kpClock');
 
             function updateClock() {
