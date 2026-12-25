@@ -5,7 +5,7 @@
 
         $greeting = match (true) {
             $hour >= 5 && $hour < 12 => 'Goods morning',
-            $hour >= 12 && $hour < 17 => 'Good afternoon',
+            $hour >= 12 && $hour < 17 => 'Goods afternoon',
             $hour >= 17 && $hour < 21 => 'Good evening',
             default => 'Good night',
         };
