@@ -17,7 +17,7 @@
     <script>
         (function () {
             try {
-                if (localStorage.getItem('dieteraiPayrollSidebarCollapsed') === 'true') {
+                if (localStorage.getItem('kenyaPayrollSidebarCollapsed') === 'true') {
                     document.documentElement.classList.add('kp-sidebar-collapsed');
                 }
             } catch (error) {
