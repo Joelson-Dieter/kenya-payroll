@@ -13,20 +13,19 @@
 
     <title>{{ $currentPageTitle }} | {{ $appName }}</title>
 
-    {{-- Restore the sidebar state before the page is painted. --}}
+    {{-- Restore sidebar state before the page is painted. --}}
     <script>
         (function () {
             try {
-                if (localStorage.getItem('kenyaPayrollSidebarCollapsed') === 'true') {
+                if (localStorage.getItem('dieteraiPayrollSidebarCollapsed') === 'true') {
                     document.documentElement.classList.add('kp-sidebar-collapsed');
                 }
             } catch (error) {
-                // Continue normally when browser storage is unavailable.
+                // Continue normally if browser storage is unavailable.
             }
         })();
     </script>
 
-    <link rel="preconnect" href="https://fonts.bunny.net">
     <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
 
     <link
@@ -88,7 +87,6 @@
             margin: 0 !important;
             padding: 0 !important;
             overflow-x: hidden;
-
             background: var(--kp-page-bg);
             color: var(--kp-text);
 
@@ -102,10 +100,7 @@
             -moz-osx-font-smoothing: grayscale;
         }
 
-        [x-cloak] {
-            display: none !important;
-        }
-
+        [x-cloak],
         [hidden] {
             display: none !important;
         }
@@ -122,12 +117,31 @@
             -webkit-tap-highlight-color: transparent;
         }
 
-        img,
+        /*
+         * Prevent oversized SVGs from appearing before their
+         * intended page-specific dimensions are applied.
+         *
+         * Explicitly sized icons retain their dimensions.
+         */
         svg {
+            display: block;
             max-width: 100%;
+            height: auto;
+            flex-shrink: 0;
         }
 
-        /* Prevent page-width shifts during initial rendering. */
+        svg:not([width]):not([height]) {
+            width: 24px;
+            height: 24px;
+        }
+
+        img {
+            display: block;
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Application wrapper. */
         .kp-app {
             width: 100%;
             min-height: 100vh;
@@ -144,7 +158,6 @@
             min-height: 100vh;
             margin: 0 0 0 var(--kp-sidebar-width);
             padding: var(--kp-header-height) 0 0;
-
             background: var(--kp-page-bg);
 
             transition:
@@ -152,10 +165,6 @@
                 width var(--kp-transition);
         }
 
-        /*
-         * Support the restored state on the HTML element as well as
-         * the body class used by the sidebar navigation.
-         */
         html.kp-sidebar-collapsed .kp-main,
         body.kp-sidebar-collapsed .kp-main {
             width: calc(100% - var(--kp-sidebar-collapsed));
@@ -192,7 +201,6 @@
             left: var(--kp-sidebar-collapsed) !important;
         }
 
-        /* Header left side. */
         .kp-topbar-left {
             display: flex;
             align-items: center;
@@ -440,14 +448,13 @@
             width: 100%;
         }
 
-        /* Page content uses the available screen width. */
+        /* Page content. */
         .kp-content {
             display: flow-root;
             width: 100%;
             min-width: 0;
             min-height: calc(100vh - var(--kp-header-height));
             padding: 18px 20px 26px;
-
             background: var(--kp-page-bg);
         }
 
@@ -562,10 +569,6 @@
             }
         }
 
-        /*
-         * Respect users who prefer reduced motion.
-         * Navigation does not depend on any entrance animation.
-         */
         @media (prefers-reduced-motion: reduce) {
             *,
             *::before,
@@ -589,17 +592,15 @@
 
                 document.body.classList.toggle('kp-sidebar-collapsed', collapsed);
             } catch (error) {
-                // The page remains usable if storage cannot be accessed.
+                // The page remains usable if browser storage is unavailable.
             }
         })();
     </script>
 
     <div class="kp-app">
 
-        {{-- Sidebar navigation --}}
         @include('layouts.navigation')
 
-        {{-- Mobile sidebar overlay --}}
         <div
             class="kp-sidebar-overlay"
             id="kpSidebarOverlay"
@@ -608,7 +609,6 @@
 
         <div class="kp-main">
 
-            {{-- Top header --}}
             <header class="kp-topbar">
                 <div class="kp-topbar-left">
 
@@ -621,6 +621,8 @@
                         aria-expanded="false">
 
                         <svg
+                            width="20"
+                            height="20"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -646,10 +648,11 @@
 
                 <div class="kp-topbar-right">
 
-                    {{-- Live clock --}}
                     <div class="kp-topbar-clock" title="Current local time">
                         <span class="kp-clock-icon">
                             <svg
+                                width="18"
+                                height="18"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -663,7 +666,6 @@
                         <span id="kpClock">{{ now()->format('H:i') }}</span>
                     </div>
 
-                    {{-- User menu --}}
                     <div class="kp-header-user" x-data="{ open: false }">
 
                         <button
@@ -691,6 +693,8 @@
 
                             <span class="kp-header-chevron">
                                 <svg
+                                    width="15"
+                                    height="15"
                                     viewBox="0 0 24 24"
                                     fill="none"
                                     stroke="currentColor"
@@ -722,6 +726,8 @@
                                     class="kp-dropdown-link">
 
                                     <svg
+                                        width="18"
+                                        height="18"
                                         viewBox="0 0 24 24"
                                         fill="none"
                                         stroke="currentColor"
@@ -741,6 +747,8 @@
 
                                     <button type="submit" class="kp-dropdown-link">
                                         <svg
+                                            width="18"
+                                            height="18"
                                             viewBox="0 0 24 24"
                                             fill="none"
                                             stroke="currentColor"
@@ -762,14 +770,12 @@
                 </div>
             </header>
 
-            {{-- Optional page heading --}}
             @isset($header)
                 <div class="kp-page-heading">
                     {{ $header }}
                 </div>
             @endisset
 
-            {{-- Main page --}}
             <main class="kp-content">
                 {{ $slot }}
             </main>
@@ -834,7 +840,7 @@
                 }
             });
 
-            // Live 24-hour clock using the browser's local time.
+            // Live 24-hour clock.
             const clock = document.getElementById('kpClock');
 
             function updateClock() {
