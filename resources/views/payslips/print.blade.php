@@ -11,7 +11,7 @@
             --brand-dark: #092f3e;
             --brand-light: #eaf1f4;
             --text: #253640;
-            --muted: #71818a;
+            --muted: #647780;
             --border: #dce5e9;
             --surface: #f6f9fa;
             --success: #24734b;
@@ -20,7 +20,7 @@
 
         @page {
             size: A4 portrait;
-            margin: 6mm;
+            margin: 10mm;
         }
 
         * {
@@ -33,8 +33,8 @@
             background: #edf2f4;
             color: var(--text);
             font-family: DejaVu Sans, Arial, sans-serif;
-            font-size: 10px;
-            line-height: 1.4;
+            font-size: 11px;
+            line-height: 1.5;
         }
 
         body {
@@ -63,13 +63,13 @@
         .toolbar-title {
             color: var(--brand);
             font-weight: bold;
-            font-size: 12px;
+            font-size: 14px;
         }
 
         .toolbar-subtitle {
-            margin-top: 2px;
+            margin-top: 3px;
             color: var(--muted);
-            font-size: 9px;
+            font-size: 10px;
         }
 
         .toolbar-button {
@@ -80,7 +80,7 @@
             border-radius: 4px;
             color: var(--brand);
             text-decoration: none;
-            font-size: 10px;
+            font-size: 11px;
             font-weight: bold;
         }
 
@@ -91,16 +91,17 @@
         }
 
         .payslip {
-            width: 198mm;
+            width: 190mm;
             max-width: 96%;
+            min-height: 277mm;
             margin: auto;
-            padding: 10mm;
+            padding: 11mm 12mm;
             background: #fff;
             border: 1px solid var(--border);
             border-radius: 5px;
         }
 
-        /* HEADER */
+        /* COMPANY HEADER */
 
         .document-header {
             border-bottom: 3px solid var(--brand);
@@ -123,75 +124,85 @@
 
         .brand-mark {
             display: inline-block;
-            width: 31px;
-            height: 31px;
-            line-height: 31px;
-            background: var(--brand);
-            color: #fff;
+            width: 52px;
+            height: 52px;
+            line-height: 52px;
+            background: #fff;
+            color: var(--brand);
             text-align: center;
-            font-size: 18px;
+            font-size: 21px;
             font-weight: bold;
-            border-radius: 4px;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .brand-mark img {
+            display: block;
+            width: 52px;
+            height: 52px;
+            object-fit: contain;
+            background: #fff;
         }
 
         .brand-name {
-            padding-left: 8px;
+            padding-left: 10px;
             color: var(--brand);
-            font-size: 13px;
+            font-size: 15px;
             font-weight: bold;
             vertical-align: middle;
         }
 
         .brand-caption {
-            padding-left: 8px;
+            padding-left: 10px;
             color: var(--muted);
-            font-size: 7.5px;
+            font-size: 10px;
             vertical-align: middle;
         }
 
         .company-name {
             margin: 9px 0 3px;
             color: #1d3039;
-            font-size: 14px;
+            font-size: 17px;
             font-weight: bold;
         }
 
         .company-details {
             color: var(--muted);
-            font-size: 8px;
-            line-height: 1.4;
+            font-size: 10px;
+            line-height: 1.6;
         }
 
         .document-eyebrow {
             margin-top: 2px;
             color: var(--muted);
-            font-size: 7px;
+            font-size: 9px;
             font-weight: bold;
             letter-spacing: .8px;
             text-transform: uppercase;
         }
 
         .document-title {
-            margin: 4px 0 2px;
+            margin: 5px 0 3px;
             color: var(--brand);
-            font-size: 24px;
+            font-size: 27px;
             line-height: 1.05;
             font-weight: bold;
         }
 
         .document-reference {
             color: var(--muted);
-            font-size: 8px;
+            font-size: 10px;
         }
 
         .status {
             display: inline-block;
-            margin-top: 5px;
-            padding: 3px 7px;
+            margin-top: 6px;
+            padding: 4px 8px;
             border-radius: 3px;
             background: #eaf5ee;
             color: var(--success);
-            font-size: 7px;
+            font-size: 9px;
             font-weight: bold;
             text-transform: uppercase;
         }
@@ -203,10 +214,17 @@
             color: var(--danger);
         }
 
+        .financial-table td.amount,
+        .net-pay-amount,
+        .cost-value {
+            font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "tnum" 1;
+        }
+
         /* PAYROLL PERIOD */
 
         .period-panel {
-            margin-top: 10px;
+            margin-top: 13px;
             background: var(--brand-light);
             border: 1px solid #dce8ed;
             border-radius: 4px;
@@ -214,7 +232,7 @@
 
         .period-panel td {
             width: 33.333%;
-            padding: 7px 9px;
+            padding: 10px;
             vertical-align: top;
             border-right: 1px solid #d5e2e7;
         }
@@ -225,9 +243,9 @@
 
         .label {
             display: block;
-            margin-bottom: 2px;
+            margin-bottom: 4px;
             color: var(--muted);
-            font-size: 7px;
+            font-size: 9px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: .3px;
@@ -236,22 +254,22 @@
         .value {
             display: block;
             color: var(--brand-dark);
-            font-size: 9px;
+            font-size: 11px;
             font-weight: bold;
         }
 
         /* SECTION HEADINGS */
 
         .section {
-            margin-top: 11px;
+            margin-top: 14px;
         }
 
         .section-heading {
-            margin: 0 0 5px;
-            padding-bottom: 4px;
+            margin: 0 0 8px;
+            padding-bottom: 6px;
             border-bottom: 1px solid var(--border);
             color: var(--brand);
-            font-size: 9px;
+            font-size: 11px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: .5px;
@@ -260,7 +278,7 @@
         .section-caption {
             float: right;
             color: var(--muted);
-            font-size: 7px;
+            font-size: 9px;
             font-weight: normal;
             letter-spacing: 0;
             text-transform: none;
@@ -271,11 +289,12 @@
         .employee-panel {
             border: 1px solid var(--border);
             border-radius: 4px;
+            table-layout: fixed;
         }
 
         .employee-panel td {
             width: 50%;
-            padding: 6px 8px;
+            padding: 9px 10px;
             border-bottom: 1px solid var(--border);
             vertical-align: top;
         }
@@ -289,8 +308,9 @@
         }
 
         .employee-value {
+            display: block;
             color: #263c46;
-            font-size: 9px;
+            font-size: 11px;
             font-weight: bold;
             overflow-wrap: break-word;
         }
@@ -298,19 +318,19 @@
         /* FINANCIAL TABLES */
 
         .financial-layout {
-            margin-top: 11px;
+            margin-top: 14px;
             table-layout: fixed;
         }
 
         .financial-column {
             width: 50%;
-            padding-right: 5px;
+            padding-right: 7px;
             vertical-align: top;
         }
 
         .financial-column.right {
             padding-right: 0;
-            padding-left: 5px;
+            padding-left: 7px;
         }
 
         .financial-table {
@@ -320,10 +340,10 @@
         }
 
         .financial-table th {
-            padding: 6px 6px;
+            padding: 9px 8px;
             background: var(--brand);
             color: #fff;
-            font-size: 7px;
+            font-size: 10px;
             font-weight: bold;
             text-align: left;
         }
@@ -333,10 +353,10 @@
         }
 
         .financial-table td {
-            padding: 5px 6px;
+            padding: 8px;
             border-bottom: 1px solid #edf1f3;
             color: #33454e;
-            font-size: 7.5px;
+            font-size: 10px;
             vertical-align: top;
             overflow-wrap: break-word;
         }
@@ -352,17 +372,17 @@
         }
 
         .financial-table .total-row td {
-            padding: 6px;
+            padding: 9px 8px;
             border-top: 2px solid #c7d8df;
             border-bottom: 0;
             background: var(--brand-light);
             color: var(--brand);
             font-weight: bold;
-            font-size: 8px;
+            font-size: 10px;
         }
 
         .financial-table .empty-row td {
-            padding: 8px 6px;
+            padding: 10px 8px;
             color: var(--muted);
             font-style: italic;
         }
@@ -370,13 +390,13 @@
         /* NET PAY */
 
         .net-pay-panel {
-            margin-top: 11px;
+            margin-top: 15px;
             background: var(--brand);
             border-radius: 5px;
         }
 
         .net-pay-panel td {
-            padding: 10px 13px;
+            padding: 14px 16px;
             color: #fff;
             vertical-align: middle;
         }
@@ -391,20 +411,20 @@
         }
 
         .net-pay-label {
-            font-size: 12px;
+            font-size: 15px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: .4px;
         }
 
         .net-pay-caption {
-            margin-top: 2px;
+            margin-top: 4px;
             color: #d9e8ed;
-            font-size: 7px;
+            font-size: 10px;
         }
 
         .net-pay-amount {
-            font-size: 17px;
+            font-size: 22px;
             font-weight: bold;
             overflow-wrap: break-word;
         }
@@ -418,7 +438,7 @@
 
         .payment-panel td {
             width: 50%;
-            padding: 7px 8px;
+            padding: 10px;
             vertical-align: top;
         }
 
@@ -429,57 +449,57 @@
         /* EMPLOYER COST */
 
         .employer-cost {
-            margin-top: 10px;
-            padding: 8px;
+            margin-top: 14px;
+            padding: 11px;
             background: #f8fafb;
             border: 1px solid var(--border);
             border-radius: 4px;
         }
 
         .employer-cost-heading {
-            margin-bottom: 3px;
+            margin-bottom: 5px;
             color: var(--brand);
-            font-size: 8px;
+            font-size: 11px;
             font-weight: bold;
             text-transform: uppercase;
         }
 
         .employer-cost-note {
-            margin-bottom: 5px;
+            margin-bottom: 8px;
             color: var(--muted);
-            font-size: 7px;
+            font-size: 9px;
         }
 
         .employer-cost-table td {
             width: 33.333%;
-            padding: 4px;
+            padding: 7px;
             border-bottom: 1px solid #e5ecef;
             vertical-align: top;
         }
 
         .cost-label {
             display: block;
-            margin-bottom: 2px;
+            margin-bottom: 4px;
             color: var(--muted);
-            font-size: 7px;
+            font-size: 9px;
         }
 
         .cost-value {
             display: block;
             color: #243b46;
-            font-size: 8px;
+            font-size: 11px;
             font-weight: bold;
         }
 
         /* FOOTER */
 
         .footer {
-            margin-top: 12px;
-            padding-top: 7px;
+            margin-top: 16px;
+            padding-top: 9px;
             border-top: 1px solid var(--border);
             color: var(--muted);
-            font-size: 7px;
-            line-height: 1.35;
+            font-size: 9px;
+            line-height: 1.5;
         }
 
         .footer td {
@@ -497,14 +517,15 @@
         }
 
         .confidential-note {
-            margin-top: 4px;
+            margin-top: 6px;
             color: var(--brand);
-            font-size: 6.5px;
+            font-size: 9px;
             font-weight: bold;
         }
 
         .keep-together {
             page-break-inside: avoid;
+            break-inside: avoid;
         }
 
         @media screen {
@@ -513,16 +534,18 @@
             }
         }
 
-        /* ONE-PAGE A4 PRINT LAYOUT */
+        /* PRINT */
 
         @media print {
             html, body {
-                width: 100%;
+                width: auto !important;
+                min-height: 0 !important;
                 padding: 0 !important;
                 margin: 0 !important;
                 background: #fff !important;
-                font-size: 8px !important;
-                line-height: 1.2 !important;
+                color: #172a33 !important;
+                font-size: 10px !important;
+                line-height: 1.4 !important;
             }
 
             .no-print {
@@ -532,6 +555,7 @@
             .payslip {
                 width: 100% !important;
                 max-width: none !important;
+                min-height: 0 !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 border: 0 !important;
@@ -540,182 +564,91 @@
             }
 
             .document-header td {
-                padding-bottom: 7px !important;
+                padding-bottom: 10px !important;
             }
 
-            .brand-mark {
-                width: 25px !important;
-                height: 25px !important;
-                line-height: 25px !important;
-                font-size: 15px !important;
+            .brand-mark,
+            .brand-mark img {
+                width: 45px !important;
+                height: 45px !important;
+                line-height: 45px !important;
             }
 
             .brand-name {
-                font-size: 10px !important;
+                font-size: 14px !important;
             }
 
             .brand-caption,
             .company-details {
-                font-size: 6.5px !important;
+                font-size: 9px !important;
             }
 
             .company-name {
-                margin: 5px 0 2px !important;
-                font-size: 10px !important;
-            }
-
-            .document-eyebrow {
-                font-size: 6px !important;
+                margin: 7px 0 3px !important;
+                font-size: 16px !important;
             }
 
             .document-title {
-                margin: 2px 0 !important;
-                font-size: 19px !important;
-            }
-
-            .document-reference {
-                font-size: 6.5px !important;
-            }
-
-            .status {
-                margin-top: 3px !important;
-                padding: 2px 5px !important;
-                font-size: 6px !important;
+                font-size: 24px !important;
             }
 
             .period-panel {
-                margin-top: 6px !important;
+                margin-top: 9px !important;
             }
 
             .period-panel td {
-                padding: 4px 6px !important;
-            }
-
-            .label {
-                margin-bottom: 1px !important;
-                font-size: 6px !important;
-            }
-
-            .value {
-                font-size: 7.5px !important;
+                padding: 8px !important;
             }
 
             .section {
-                margin-top: 7px !important;
-            }
-
-            .section-heading {
-                margin-bottom: 3px !important;
-                padding-bottom: 3px !important;
-                font-size: 7.5px !important;
-            }
-
-            .section-caption {
-                font-size: 6px !important;
+                margin-top: 11px !important;
             }
 
             .employee-panel td {
-                padding: 3px 6px !important;
-            }
-
-            .employee-value {
-                font-size: 7.5px !important;
+                padding: 7px 9px !important;
             }
 
             .financial-layout {
-                margin-top: 7px !important;
-            }
-
-            .financial-column {
-                padding-right: 4px !important;
-            }
-
-            .financial-column.right {
-                padding-right: 0 !important;
-                padding-left: 4px !important;
+                margin-top: 11px !important;
             }
 
             .financial-table th {
-                padding: 4px 5px !important;
-                font-size: 6.5px !important;
+                padding: 7px !important;
+                font-size: 9px !important;
             }
 
             .financial-table td {
-                padding: 3px 5px !important;
-                font-size: 6.5px !important;
-                line-height: 1.15 !important;
+                padding: 7px !important;
+                font-size: 9px !important;
             }
 
             .financial-table .total-row td {
-                padding: 4px 5px !important;
-                font-size: 7px !important;
-            }
-
-            .financial-table .empty-row td {
-                padding: 5px !important;
+                font-size: 9.5px !important;
             }
 
             .net-pay-panel {
-                margin-top: 7px !important;
+                margin-top: 12px !important;
             }
 
             .net-pay-panel td {
-                padding: 7px 10px !important;
+                padding: 11px 13px !important;
             }
 
             .net-pay-label {
-                font-size: 10px !important;
-            }
-
-            .net-pay-caption {
-                margin-top: 1px !important;
-                font-size: 6px !important;
-            }
-
-            .net-pay-amount {
                 font-size: 14px !important;
             }
 
-            .payment-panel td {
-                padding: 4px 6px !important;
+            .net-pay-amount {
+                font-size: 20px !important;
             }
 
             .employer-cost {
-                margin-top: 7px !important;
-                padding: 6px !important;
-            }
-
-            .employer-cost-heading {
-                font-size: 7px !important;
-            }
-
-            .employer-cost-note {
-                margin-bottom: 3px !important;
-                font-size: 6px !important;
-            }
-
-            .employer-cost-table td {
-                padding: 3px !important;
-            }
-
-            .cost-label {
-                font-size: 6px !important;
-            }
-
-            .cost-value {
-                font-size: 7px !important;
+                margin-top: 11px !important;
             }
 
             .footer {
-                margin-top: 7px !important;
-                padding-top: 5px !important;
-                font-size: 6px !important;
-                line-height: 1.2 !important;
-            }
-
-            .confidential-note {
-                margin-top: 3px !important;
-                font-size: 5.5px !important;
+                margin-top: 13px !important;
+                font-size: 8.5px !important;
             }
 
             .financial-table thead {
@@ -745,17 +678,17 @@
 @php
     /*
     |--------------------------------------------------------------------------
-    | Payslip data preparation
+    | PAYSLIP DATA PREPARATION
     |--------------------------------------------------------------------------
-    | All financial values are read from existing payroll records.
-    | This view does not recalculate payroll or statutory deductions.
+    | This view displays saved payroll figures.
+    | It does not calculate or change payroll deductions.
     */
 
     $employee = $payslip->employee ?? null;
     $payrollRun = $payslip->payrollRun ?? null;
     $payrollPeriod = $payrollRun?->payrollPeriod ?? $payslip->payrollPeriod ?? null;
     $runItem = $payslip->payrollRunItem ?? null;
-    $company = $payslip->company ?? null;
+    $company = $payslip->payrollRun?->company;
 
     $metadata = $payslip->metadata ?? [];
 
@@ -785,7 +718,20 @@
         ?: data_get($employee, 'employee_no')
         ?: '—';
 
+    /*
+    |--------------------------------------------------------------------------
+    | COMPANY DETAILS AND LOGO
+    |--------------------------------------------------------------------------
+    */
+
     $companyName = 'Drugnet Medical Centre';
+
+    $companyLogo = null;
+
+    if ($company && $company->logo_path) {
+        $companyLogo = \Illuminate\Support\Facades\Storage::disk('public')
+            ->url($company->logo_path);
+    }
 
     $companyAddress = data_get($metadata, 'company_address')
         ?: data_get($company, 'address')
@@ -998,7 +944,10 @@
 
     $hasEarningLabel = function ($needle) use (&$earnings) {
         foreach ($earnings as $row) {
-            if (str_contains(mb_strtolower((string) ($row['label'] ?? '')), mb_strtolower($needle))) {
+            if (str_contains(
+                mb_strtolower((string) ($row['label'] ?? '')),
+                mb_strtolower($needle)
+            )) {
                 return true;
             }
         }
@@ -1073,7 +1022,10 @@
         }
 
         foreach ($deductions as $row) {
-            if (str_contains(strtolower($row['label']), strtolower($label))) {
+            if (str_contains(
+                mb_strtolower($row['label']),
+                mb_strtolower($label)
+            )) {
                 return;
             }
         }
@@ -1095,9 +1047,15 @@
         $label = mb_strtolower(trim((string) ($row['label'] ?? '')));
 
         if ($label !== '' && !in_array($label, [
-            'paye', 'nssf', 'shif', 'housing levy',
-            'loan deductions', 'advance deductions',
-            'pension', 'unpaid leave', 'other deductions',
+            'paye',
+            'nssf',
+            'shif',
+            'housing levy',
+            'loan deductions',
+            'advance deductions',
+            'pension',
+            'unpaid leave',
+            'other deductions',
         ], true)) {
             $hasDetailedOtherDeductionLines = true;
             break;
@@ -1182,6 +1140,34 @@
     $issuedAt = data_get($payslip, 'issued_at')
         ?: data_get($payslip, 'created_at');
 
+    /*
+    |--------------------------------------------------------------------------
+    | BUILD EMPLOYEE INFORMATION WITHOUT EMPTY CELLS
+    |--------------------------------------------------------------------------
+    */
+
+    $employeeInfoFields = [];
+
+    foreach ([
+        ['Employee name', $employeeName],
+        ['Employee number', $employeeNumber],
+        ['Department', $department],
+        ['Job title', $jobTitle],
+        ['National ID', $nationalId],
+        ['Employee KRA PIN', $kraPin],
+        ['NSSF number', $nssfNumber],
+        ['SHIF number', $shifNumber],
+    ] as [$fieldLabel, $fieldValue]) {
+        if (filled($fieldValue) && $fieldValue !== '—') {
+            $employeeInfoFields[] = [
+                'label' => $fieldLabel,
+                'value' => $fieldValue,
+            ];
+        }
+    }
+
+    $employeeInfoRows = array_chunk($employeeInfoFields, 2);
+
     $employerCostRows = [];
 
     foreach ([
@@ -1206,16 +1192,19 @@
         <tr>
             <td>
                 <div class="toolbar-title">Drugnet Medical Centre</div>
-                <div class="toolbar-subtitle">Professional payslip document</div>
+                <div class="toolbar-subtitle">Professional employee payslip</div>
             </td>
+
             <td style="text-align:right;">
                 @if (\Illuminate\Support\Facades\Route::has('payslips.show'))
-                    <a href="{{ route('payslips.show', $payslip) }}" class="toolbar-button">
+                    <a href="{{ route('payslips.show', $payslip) }}"
+                       class="toolbar-button">
                         Back
                     </a>
                 @endif
 
-                <a href="#" class="toolbar-button primary"
+                <a href="#"
+                   class="toolbar-button primary"
                    onclick="window.print(); return false;">
                     Print / Save PDF
                 </a>
@@ -1226,22 +1215,40 @@
 
 <main class="payslip">
 
+    <!-- COMPANY HEADER -->
+
     <table class="document-header">
         <tr>
             <td class="company-block">
+
                 <table style="width:auto;">
                     <tr>
                         <td>
-                            <span class="brand-mark">D</span>
+                            <span class="brand-mark">
+                                @if ($companyLogo)
+                                    <img src="{{ $companyLogo }}"
+                                         alt="Drugnet Medical Centre Logo">
+                                @else
+                                    D
+                                @endif
+                            </span>
                         </td>
+
                         <td>
-                            <span class="brand-name">Drugnet Medical Centre</span><br>
-                            <span class="brand-caption">Employee Payroll Statement</span>
+                            <span class="brand-name">
+                                Drugnet Medical Centre
+                            </span>
+                            <br>
+                            <span class="brand-caption">
+                                Employee Payroll Statement
+                            </span>
                         </td>
                     </tr>
                 </table>
 
-                <h2 class="company-name">{{ $companyName }}</h2>
+                <h2 class="company-name">
+                    Drugnet Medical Centre
+                </h2>
 
                 <div class="company-details">
                     @if ($companyAddress)
@@ -1267,8 +1274,13 @@
             </td>
 
             <td class="document-block">
-                <div class="document-eyebrow">Confidential document</div>
-                <h1 class="document-title">PAYSLIP</h1>
+                <div class="document-eyebrow">
+                    Confidential document
+                </div>
+
+                <h1 class="document-title">
+                    PAYSLIP
+                </h1>
 
                 <div class="document-reference">
                     Reference: {{ $payslip->payslip_number ?? '—' }}
@@ -1280,6 +1292,8 @@
             </td>
         </tr>
     </table>
+
+    <!-- PAYROLL PERIOD -->
 
     <table class="period-panel">
         <tr>
@@ -1306,80 +1320,35 @@
         </tr>
     </table>
 
+    <!-- EMPLOYEE INFORMATION -->
+
     <section class="section">
         <h3 class="section-heading">
             Employee information
-            <span class="section-caption">Employee payroll record</span>
+            <span class="section-caption">
+                Employee payroll record
+            </span>
         </h3>
 
         <table class="employee-panel">
-            <tr>
-                <td>
-                    <span class="label">Employee name</span>
-                    <span class="employee-value">{{ $employeeName }}</span>
-                </td>
-
-                <td>
-                    <span class="label">Employee number</span>
-                    <span class="employee-value">{{ $employeeNumber }}</span>
-                </td>
-            </tr>
-
-            @if ($department || $jobTitle)
+            @foreach ($employeeInfoRows as $row)
                 <tr>
-                    <td>
-                        @if ($department)
-                            <span class="label">Department</span>
-                            <span class="employee-value">{{ $department }}</span>
-                        @endif
-                    </td>
+                    @foreach ($row as $field)
+                        <td>
+                            <span class="label">{{ $field['label'] }}</span>
+                            <span class="employee-value">{{ $field['value'] }}</span>
+                        </td>
+                    @endforeach
 
-                    <td>
-                        @if ($jobTitle)
-                            <span class="label">Job title</span>
-                            <span class="employee-value">{{ $jobTitle }}</span>
-                        @endif
-                    </td>
+                    @if (count($row) === 1)
+                        <td></td>
+                    @endif
                 </tr>
-            @endif
-
-            @if ($nationalId || $kraPin)
-                <tr>
-                    <td>
-                        @if ($nationalId)
-                            <span class="label">National ID</span>
-                            <span class="employee-value">{{ $nationalId }}</span>
-                        @endif
-                    </td>
-
-                    <td>
-                        @if ($kraPin)
-                            <span class="label">Employee KRA PIN</span>
-                            <span class="employee-value">{{ $kraPin }}</span>
-                        @endif
-                    </td>
-                </tr>
-            @endif
-
-            @if ($nssfNumber || $shifNumber)
-                <tr>
-                    <td>
-                        @if ($nssfNumber)
-                            <span class="label">NSSF number</span>
-                            <span class="employee-value">{{ $nssfNumber }}</span>
-                        @endif
-                    </td>
-
-                    <td>
-                        @if ($shifNumber)
-                            <span class="label">SHIF number</span>
-                            <span class="employee-value">{{ $shifNumber }}</span>
-                        @endif
-                    </td>
-                </tr>
-            @endif
+            @endforeach
         </table>
     </section>
+
+    <!-- EARNINGS AND DEDUCTIONS -->
 
     <table class="financial-layout">
         <tr>
@@ -1390,7 +1359,9 @@
                     <thead>
                         <tr>
                             <th>Description</th>
-                            <th style="text-align:right;">Amount ({{ $currency }})</th>
+                            <th style="text-align:right;">
+                                Amount ({{ $currency }})
+                            </th>
                         </tr>
                     </thead>
 
@@ -1398,7 +1369,9 @@
                         @forelse ($earnings as $index => $earning)
                             <tr class="{{ $index % 2 ? 'alternate' : '' }}">
                                 <td>{{ $earning['label'] }}</td>
-                                <td class="amount">{{ number_format($earning['amount'], 2) }}</td>
+                                <td class="amount">
+                                    {{ number_format($earning['amount'], 2) }}
+                                </td>
                             </tr>
                         @empty
                             <tr class="empty-row">
@@ -1408,7 +1381,9 @@
 
                         <tr class="total-row">
                             <td>Total Earnings (Gross Pay)</td>
-                            <td class="amount">{{ number_format($earningsTotal, 2) }}</td>
+                            <td class="amount">
+                                {{ number_format($earningsTotal, 2) }}
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -1421,7 +1396,9 @@
                     <thead>
                         <tr>
                             <th>Description</th>
-                            <th style="text-align:right;">Amount ({{ $currency }})</th>
+                            <th style="text-align:right;">
+                                Amount ({{ $currency }})
+                            </th>
                         </tr>
                     </thead>
 
@@ -1429,7 +1406,9 @@
                         @forelse ($deductions as $index => $deduction)
                             <tr class="{{ $index % 2 ? 'alternate' : '' }}">
                                 <td>{{ $deduction['label'] }}</td>
-                                <td class="amount">{{ number_format($deduction['amount'], 2) }}</td>
+                                <td class="amount">
+                                    {{ number_format($deduction['amount'], 2) }}
+                                </td>
                             </tr>
                         @empty
                             <tr class="empty-row">
@@ -1439,7 +1418,9 @@
 
                         <tr class="total-row">
                             <td>Total deductions</td>
-                            <td class="amount">{{ number_format($totalDeductions, 2) }}</td>
+                            <td class="amount">
+                                {{ number_format($totalDeductions, 2) }}
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -1447,20 +1428,29 @@
         </tr>
     </table>
 
+    <!-- NET SALARY -->
+
     <table class="net-pay-panel keep-together">
         <tr>
             <td class="net-pay-copy">
-                <div class="net-pay-label">Net salary payable</div>
+                <div class="net-pay-label">
+                    Net salary payable
+                </div>
+
                 <div class="net-pay-caption">
                     Take-home pay after employee deductions
                 </div>
             </td>
 
             <td class="net-pay-amount-cell">
-                <div class="net-pay-amount">{{ $formatMoney($netPay) }}</div>
+                <div class="net-pay-amount">
+                    {{ $formatMoney($netPay) }}
+                </div>
             </td>
         </tr>
     </table>
+
+    <!-- PAYMENT INFORMATION -->
 
     @if ($paymentMethod || $paymentReference)
         <section class="section">
@@ -1486,6 +1476,8 @@
         </section>
     @endif
 
+    <!-- EMPLOYER CONTRIBUTIONS -->
+
     @if (count($employerCostRows) > 0)
         <section class="employer-cost keep-together">
             <div class="employer-cost-heading">
@@ -1503,7 +1495,9 @@
                             @foreach ($costRow as $cost)
                                 <td>
                                     <span class="cost-label">{{ $cost[0] }}</span>
-                                    <span class="cost-value">{{ $formatMoney($cost[1]) }}</span>
+                                    <span class="cost-value">
+                                        {{ $formatMoney($cost[1]) }}
+                                    </span>
                                 </td>
                             @endforeach
 
@@ -1517,12 +1511,14 @@
         </section>
     @endif
 
+    <!-- FOOTER -->
+
     <table class="footer keep-together">
         <tr>
             <td class="footer-note">
                 This payslip is a confidential payroll record generated for
-                {{ $companyName }}. Please retain it for your personal records.
-                For any discrepancy, contact your payroll administrator.
+                Drugnet Medical Centre. Please retain it for your personal
+                records. For any discrepancy, contact your payroll administrator.
 
                 <div class="confidential-note">
                     CONFIDENTIAL — For the named employee and authorised payroll personnel only.
@@ -1538,11 +1534,14 @@
                     <div>Record date: {{ $formatDate($issuedAt) }}</div>
                 @endif
 
-                <div>Printed: {{ now()->format('d M Y, H:i') }}</div>
+                <div>
+                    Printed: {{ now()->format('d M Y, H:i') }}
+                </div>
             </td>
         </tr>
     </table>
 
 </main>
+
 </body>
 </html>

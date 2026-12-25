@@ -228,12 +228,13 @@ class Payslip extends Model
 
     /**
      * Email delivery history for this payslip.
-     *
-     * Delivery status is independent of the payslip's payroll status.
      */
     public function emailDeliveries(): HasMany
     {
-        return $this->hasMany(PayslipEmailDelivery::class, 'payslip_id');
+        return $this->hasMany(
+            PayslipEmailDelivery::class,
+            'payslip_id'
+        );
     }
 
     /*
@@ -339,12 +340,6 @@ class Payslip extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Return a normalized earnings breakdown.
-     *
-     * A populated JSON breakdown takes priority over individual columns.
-     * Repeated rows with the same label and amount are removed.
-     */
     public function earningsList(): array
     {
         $stored = $this->earnings;
@@ -407,19 +402,60 @@ class Payslip extends Model
     |--------------------------------------------------------------------------
     */
 
+    /**
+     * Return the complete employee deduction breakdown.
+     *
+     * The detailed adjustment lines are taken from the payslip's
+     * saved deductions first, then from the linked payroll run item.
+     *
+     * Statutory deductions and pension are read separately so they
+     * are not lost when the snapshot only contains adjustment lines.
+     */
     public function deductionsList(): array
     {
+        $runItem = $this->payrollRunItem;
+
+        /*
+         * Prefer the breakdown saved on the payslip.
+         *
+         * If it is empty, use the payroll run item's detailed snapshot.
+         */
         $stored = $this->deductions;
 
-        if (is_array($stored) && $stored !== []) {
-            return $this->normalizeBreakdown($stored);
+        if (! is_array($stored) || $stored === []) {
+            $stored = $runItem?->deductions_snapshot;
+        }
+
+        if (! is_array($stored) || $stored === []) {
+            $stored = $runItem?->deductions;
+        }
+
+        if (! is_array($stored)) {
+            $stored = [];
         }
 
         $deductions = [];
 
-        $this->addBreakdownItem($deductions, 'PAYE', $this->paye);
-        $this->addBreakdownItem($deductions, 'NSSF', $this->nssf);
-        $this->addBreakdownItem($deductions, 'SHIF', $this->shif);
+        /*
+         * Statutory deductions.
+         */
+        $this->addBreakdownItem(
+            $deductions,
+            'PAYE',
+            $this->paye
+        );
+
+        $this->addBreakdownItem(
+            $deductions,
+            'NSSF',
+            $this->nssf
+        );
+
+        $this->addBreakdownItem(
+            $deductions,
+            'SHIF',
+            $this->shif
+        );
 
         $this->addBreakdownItem(
             $deductions,
@@ -427,6 +463,18 @@ class Payslip extends Model
             $this->housing_levy
         );
 
+        /*
+         * Employee pension contribution.
+         */
+        $this->addBreakdownItem(
+            $deductions,
+            'Pension',
+            $this->pension_deductions
+        );
+
+        /*
+         * Separate loan and advance deductions.
+         */
         $this->addBreakdownItem(
             $deductions,
             'Loan Deduction',
@@ -439,23 +487,41 @@ class Payslip extends Model
             $this->advance_deductions
         );
 
-        $this->addBreakdownItem(
-            $deductions,
-            'Pension',
-            $this->pension_deductions
-        );
-
-        $this->addBreakdownItem(
-            $deductions,
-            'Other Deductions',
-            $this->other_deductions
-        );
-
+        /*
+         * Unpaid leave deduction.
+         */
         $this->addBreakdownItem(
             $deductions,
             'Unpaid Leave',
             $this->unpaid_leave_deduction
         );
+
+        /*
+         * Detailed adjustment lines.
+         *
+         * This is where SACCO Contribution, SACCO Loan Repayment,
+         * HELB and other configured employee deductions are displayed.
+         */
+        $detailedLines = $this->normalizeBreakdown($stored);
+
+        foreach ($detailedLines as $line) {
+            $deductions[] = $line;
+        }
+
+        /*
+         * If no detailed adjustment lines exist, fall back to the
+         * aggregate other_deductions field.
+         *
+         * Do not add this aggregate when detailed lines exist because
+         * it already includes those same adjustment deductions.
+         */
+        if ($detailedLines === []) {
+            $this->addBreakdownItem(
+                $deductions,
+                'Other Deductions',
+                $this->other_deductions
+            );
+        }
 
         return $this->normalizeBreakdown($deductions);
     }
@@ -463,12 +529,13 @@ class Payslip extends Model
     /**
      * Normalize associative and list-based breakdown data.
      *
-     * Exact duplicate labels and amounts are removed. Items with the same
-     * label but different amounts are retained.
+     * Exact duplicate labels and amounts are removed.
+     * Items with the same label but different amounts are retained.
      */
     protected function normalizeBreakdown(array $items): array
     {
         $result = [];
+
         $seen = [];
 
         foreach ($items as $key => $item) {
@@ -481,6 +548,8 @@ class Payslip extends Model
                 $amount = $item['amount']
                     ?? $item['value']
                     ?? $item['total']
+                    ?? $item['calculated_amount']
+                    ?? $item['employee_amount']
                     ?? 0;
             } elseif (is_object($item)) {
                 $label = $item->label
@@ -491,14 +560,19 @@ class Payslip extends Model
                 $amount = $item->amount
                     ?? $item->value
                     ?? $item->total
+                    ?? $item->calculated_amount
+                    ?? $item->employee_amount
                     ?? 0;
             } else {
                 $label = is_string($key) ? $key : 'Item';
+
                 $amount = $item;
             }
 
             $label = trim((string) $label);
+
             $label = $label !== '' ? $label : 'Item';
+
             $amount = round((float) $amount, 2);
 
             $identity = mb_strtolower($label)
@@ -563,9 +637,6 @@ class Payslip extends Model
         );
     }
 
-    /**
-     * Sum normalized earnings, excluding any gross-pay total row.
-     */
     public function earningsBreakdownTotal(): float
     {
         $total = 0.0;
@@ -607,13 +678,15 @@ class Payslip extends Model
     }
 
     /**
-     * Calculate total deductions from the breakdown when available.
+     * Calculate total deductions from the complete breakdown.
+     *
+     * If no breakdown is available, use the stored deduction columns.
      */
     public function calculatedTotalDeductions(): float
     {
-        $stored = $this->deductions;
+        $breakdown = $this->deductionsList();
 
-        if (is_array($stored) && $stored !== []) {
+        if ($breakdown !== []) {
             return $this->deductionsBreakdownTotal();
         }
 

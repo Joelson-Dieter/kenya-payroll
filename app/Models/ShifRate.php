@@ -27,26 +27,18 @@ class ShifRate extends Model
         return [
             'effective_from' => 'date',
             'effective_to' => 'date',
-
             'employee_rate' => 'decimal:2',
             'minimum_contribution' => 'decimal:2',
             'maximum_contribution' => 'decimal:2',
-
             'is_active' => 'boolean',
         ];
     }
 
-    /**
-     * Scope: active SHIF rates.
-     */
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
     }
 
-    /**
-     * Scope: rates effective on a specific date.
-     */
     public function scopeEffectiveOn(
         Builder $query,
         Carbon|string|null $date = null
@@ -64,9 +56,6 @@ class ShifRate extends Model
             });
     }
 
-    /**
-     * Scope: active rates applicable on a specific date.
-     */
     public function scopeApplicableOn(
         Builder $query,
         Carbon|string|null $date = null
@@ -76,9 +65,6 @@ class ShifRate extends Model
             ->effectiveOn($date);
     }
 
-    /**
-     * Scope: newest rates first.
-     */
     public function scopeLatestFirst(Builder $query): Builder
     {
         return $query
@@ -86,9 +72,6 @@ class ShifRate extends Model
             ->orderByDesc('id');
     }
 
-    /**
-     * Scope: oldest rates first.
-     */
     public function scopeOldestFirst(Builder $query): Builder
     {
         return $query
@@ -96,25 +79,16 @@ class ShifRate extends Model
             ->orderBy('id');
     }
 
-    /**
-     * Determine whether this rate is active.
-     */
     public function isActive(): bool
     {
         return (bool) $this->is_active;
     }
 
-    /**
-     * Determine whether this rate is inactive.
-     */
     public function isInactive(): bool
     {
         return ! $this->isActive();
     }
 
-    /**
-     * Determine whether this rate is effective on a date.
-     */
     public function isEffectiveOn(
         Carbon|string|null $date = null
     ): bool {
@@ -136,9 +110,6 @@ class ShifRate extends Model
         return true;
     }
 
-    /**
-     * Determine whether this rate is applicable.
-     */
     public function isApplicableOn(
         Carbon|string|null $date = null
     ): bool {
@@ -146,30 +117,28 @@ class ShifRate extends Model
             && $this->isEffectiveOn($date);
     }
 
-    /**
-     * Return employee rate as a decimal.
-     *
-     * Example:
-     * 2.75% becomes 0.0275.
-     */
     public function getEmployeeRateDecimalAttribute(): float
     {
         return (float) $this->employee_rate / 100;
     }
 
     /**
-     * Calculate the SHIF contribution.
+     * Calculate employee SHIF contribution.
+     *
+     * Zero earnings must always produce zero SHIF.
+     * Minimum and maximum limits apply only to positive earnings.
      */
     public function calculateContribution(
         float|int|string $earnings
     ): float {
         $earnings = max(0, (float) $earnings);
 
+        if ($earnings <= 0) {
+            return 0.00;
+        }
+
         $contribution = $earnings * $this->employee_rate_decimal;
 
-        /*
-         * Apply minimum contribution where configured.
-         */
         if ($this->minimum_contribution !== null) {
             $contribution = max(
                 $contribution,
@@ -177,9 +146,6 @@ class ShifRate extends Model
             );
         }
 
-        /*
-         * Apply maximum contribution where configured.
-         */
         if ($this->maximum_contribution !== null) {
             $contribution = min(
                 $contribution,
@@ -190,9 +156,6 @@ class ShifRate extends Model
         return round($contribution, 2);
     }
 
-    /**
-     * Return a complete SHIF calculation breakdown.
-     */
     public function calculate(
         float|int|string $earnings
     ): array {
@@ -202,26 +165,18 @@ class ShifRate extends Model
 
         return [
             'earnings' => round($earnings, 2),
-
             'employee_rate' => (float) $this->employee_rate,
-
             'minimum_contribution' => $this->minimum_contribution !== null
                 ? (float) $this->minimum_contribution
                 : null,
-
             'maximum_contribution' => $this->maximum_contribution !== null
                 ? (float) $this->maximum_contribution
                 : null,
-
             'contribution' => $contribution,
-
             'currency' => 'KES',
         ];
     }
 
-    /**
-     * Find the active SHIF rate applicable on a date.
-     */
     public static function applicableFor(
         Carbon|string|null $date = null
     ): ?self {
@@ -231,9 +186,6 @@ class ShifRate extends Model
             ->first();
     }
 
-    /**
-     * Return all applicable SHIF rates for a date.
-     */
     public static function applicableRates(
         Carbon|string|null $date = null
     ) {
@@ -243,9 +195,6 @@ class ShifRate extends Model
             ->get();
     }
 
-    /**
-     * Get a human-readable status label.
-     */
     public function getStatusLabelAttribute(): string
     {
         return $this->isActive()
@@ -253,9 +202,6 @@ class ShifRate extends Model
             : 'Inactive';
     }
 
-    /**
-     * Format employee rate.
-     */
     public function getFormattedEmployeeRateAttribute(): string
     {
         return number_format(
@@ -264,9 +210,6 @@ class ShifRate extends Model
         ) . '%';
     }
 
-    /**
-     * Format minimum contribution.
-     */
     public function getFormattedMinimumContributionAttribute(): string
     {
         if ($this->minimum_contribution === null) {
@@ -279,9 +222,6 @@ class ShifRate extends Model
         );
     }
 
-    /**
-     * Format maximum contribution.
-     */
     public function getFormattedMaximumContributionAttribute(): string
     {
         if ($this->maximum_contribution === null) {
@@ -294,9 +234,6 @@ class ShifRate extends Model
         );
     }
 
-    /**
-     * Format effective date range.
-     */
     public function getEffectiveDateRangeAttribute(): string
     {
         $from = $this->effective_from

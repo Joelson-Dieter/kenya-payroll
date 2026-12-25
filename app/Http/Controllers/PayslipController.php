@@ -323,17 +323,18 @@ class PayslipController extends Controller
      * Display a printable payslip.
      */
     public function print(Payslip $payslip): View
-    {
-        $payslip->load([
-            'employee',
-            'payrollRun',
-            'payrollRun.payrollPeriod',
-            'payrollRunItem',
-            'issuedBy',
-        ]);
+{
+    $payslip->load([
+        'employee',
+        'payrollRun',
+        'payrollRun.company',
+        'payrollRun.payrollPeriod',
+        'payrollRunItem',
+        'issuedBy',
+    ]);
 
-        return view('payslips.print', compact('payslip'));
-    }
+    return view('payslips.print', compact('payslip'));
+}
 
     /**
      * Cancel a payslip.
